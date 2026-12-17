@@ -12,7 +12,7 @@ using PortfolioRisk.Infrastructure.Persistence;
 namespace PortfolioRisk.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(PortfolioRiskDbContext))]
-    [Migration("20261215115223_AddInviteEntity")]
+    [Migration("20261217073907_AddInviteEntity")]
     partial class AddInviteEntity
     {
         /// <inheritdoc />
@@ -659,9 +659,6 @@ namespace PortfolioRisk.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
 
-                    b.Property<Guid?>("OrganizationId1")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTimeOffset?>("RevokedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
@@ -689,11 +686,6 @@ namespace PortfolioRisk.Infrastructure.Persistence.Migrations
                         .HasColumnName("used_at");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("OrganizationId")
-                        .HasDatabaseName("IX_invites_OrganizationId");
-
-                    b.HasIndex("OrganizationId1");
 
                     b.HasIndex("TokenHash")
                         .IsUnique()
@@ -1937,16 +1929,12 @@ namespace PortfolioRisk.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PortfolioRisk.Domain.Identity.Invite", b =>
                 {
-                    b.HasOne("PortfolioRisk.Domain.Identity.Organization", null)
+                    b.HasOne("PortfolioRisk.Domain.Identity.Organization", "Organization")
                         .WithMany()
                         .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_invites_organizations_OrganizationId");
-
-                    b.HasOne("PortfolioRisk.Domain.Identity.Organization", "Organization")
-                        .WithMany()
-                        .HasForeignKey("OrganizationId1");
 
                     b.Navigation("Organization");
                 });

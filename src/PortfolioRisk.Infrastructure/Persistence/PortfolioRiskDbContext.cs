@@ -570,7 +570,7 @@ public sealed class PortfolioRiskDbContext(
             entity.Property(e => e.CreatedByUserId).HasColumnName("created_by").IsRequired();
             entity.Property(e => e.CreatedAtUtc).HasColumnName("created_at").IsRequired();
             entity.Property(e => e.RowVersion).IsRowVersion().HasColumnName("xmin");
-            entity.HasOne<Organization>().WithMany().HasForeignKey(e => e.OrganizationId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_invites_organizations_OrganizationId");
+            entity.HasOne(e => e.Organization).WithMany().HasForeignKey(e => e.OrganizationId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_invites_organizations_OrganizationId");
             entity.HasIndex(e => e.TokenHash).IsUnique().HasDatabaseName("IX_invites_TokenHash");
             entity.HasIndex(e => new { e.OrganizationId, e.NormalizedEmail }).HasDatabaseName("IX_invites_OrganizationId_NormalizedEmail");
             entity.HasQueryFilter(e => _tenantContext.IsSystemContext || e.OrganizationId == _tenantContext.OrganizationId);
