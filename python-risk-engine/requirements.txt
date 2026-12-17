@@ -1,0 +1,8 @@
+grpcio>=1.86.0
+grpcio-tools>=1.86.0
+grpcio-health-checking>=1.86.0
+protobuf>=7.35.1
+numpy==1.26.4
+pandas==2.2.2
+scipy==1.13.0
+structlog==24.1.0

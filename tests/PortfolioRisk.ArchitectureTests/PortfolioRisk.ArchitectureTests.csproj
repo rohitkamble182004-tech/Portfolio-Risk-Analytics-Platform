@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/PortfolioRisk.Api/PortfolioRisk.Api.csproj" />
+    <ProjectReference Include="../../src/PortfolioRisk.Application/PortfolioRisk.Application.csproj" />
+    <ProjectReference Include="../../src/PortfolioRisk.Domain/PortfolioRisk.Domain.csproj" />
+    <ProjectReference Include="../../src/PortfolioRisk.Infrastructure/PortfolioRisk.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/PortfolioRisk.RiskGrpc/PortfolioRisk.RiskGrpc.csproj" />
+  </ItemGroup>
+</Project>

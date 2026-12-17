@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../PortfolioRisk.Application/PortfolioRisk.Application.csproj" />
+    <ProjectReference Include="../PortfolioRisk.Infrastructure/PortfolioRisk.Infrastructure.csproj" />
+    <ProjectReference Include="../PortfolioRisk.RiskGrpc/PortfolioRisk.RiskGrpc.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,146 @@
+name: portfolio-risk-phase2
+
+services:
+  portfolio-risk-api:
+    build:
+      context: .
+      dockerfile: src/PortfolioRisk.Api/Dockerfile
+    image: portfolio-risk-api:phase2
+    ports:
+      - "${PORTFOLIO_RISK_API_PORT:-5280}:8080"
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      RiskEngine__GrpcAddress: http://portfolio-risk-engine:50051
+      RiskEngine__HealthTimeoutSeconds: ${RISK_ENGINE_HEALTH_TIMEOUT_SECONDS:-5}
+      RiskEngine__DefaultDeadlineSeconds: ${RISK_ENGINE_DEFAULT_DEADLINE_SECONDS:-30}
+      Cors__AllowedOrigins: ${Cors__AllowedOrigins:-http://localhost:3000;http://127.0.0.1:3000}
+      OpenTelemetry__Endpoint: ${OpenTelemetry__Endpoint:-}
+      OpenTelemetry__ServiceName: PortfolioRisk.Api.Phase2
+      FEATURE__ENABLE_GRPC_ENGINE_HEALTH: ${FEATURE__ENABLE_GRPC_ENGINE_HEALTH:-true}
+      REDIS_URL: redis://redis:6379/0
+      ConnectionStrings__PortfolioRisk: Host=postgres;Port=5432;Database=${POSTGRES_DB:-portfolio_risk};Username=${POSTGRES_USER:-portfolio_risk};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a local-only secret}
+      # Phase4G environment normalization. Point API `RabbitMqMessageBus` at Compose RabbitMQ; no secrets in source.
+      RabbitMQ__Uri: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      RabbitMQ__PrefetchCount: ${RabbitMQ__PrefetchCount:-4}
+    depends_on:
+      portfolio-risk-engine:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - portfolio-risk
+
+  portfolio-risk-engine:
+    build:
+      context: .
+      dockerfile: python-risk-engine/Dockerfile
+    image: portfolio-risk-engine:phase2
+    environment:
+      RISK_ENGINE_GRPC_PORT: 50051
+      RISK_ENGINE_BIND_HOST: 0.0.0.0 # container-local; no host `ports`; restrict Compose network in production
+      RISK_ENGINE_LOG_LEVEL: ${RISK_ENGINE_LOG_LEVEL:-INFO}
+      RISK_ENGINE_ENVIRONMENT: development
+      RISK_ENGINE_ENABLE_REFLECTION: ${RISK_ENGINE_ENABLE_REFLECTION:-false}
+      RISK_ENGINE_MAX_RECEIVE_MESSAGE_BYTES: ${RISK_ENGINE_MAX_RECEIVE_MESSAGE_BYTES:-8388608}
+    # No `ports`: Python is internal only. ASP.NET Core is the sole caller.
+    networks:
+      - portfolio-risk
+
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_risk}
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio_risk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a local-only secret}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # Phase4G environment normalization. Avoid Windows PostgreSQL `5432` shadowing on host;
+    # chosen Compose PostgreSQL host port `${POSTGRES_HOST_PORT:-15432}`. In-cluster uses `postgres:5432`.
+    ports:
+      - "${POSTGRES_HOST_PORT:-15432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-portfolio_risk} -d ${POSTGRES_DB:-portfolio_risk}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - portfolio-risk
+
+  redis:
+    image: redis:7
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - portfolio-risk
+
+  rabbitmq:
+    image: rabbitmq:4
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER to a local-only username}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD to a local-only secret}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - portfolio-risk
+
+  portfolio-risk-worker:
+    build:
+      context: .
+      dockerfile: src/PortfolioRisk.Worker/Dockerfile
+    image: portfolio-risk-worker:phase4d
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      RiskEngine__GrpcAddress: http://portfolio-risk-engine:50051
+      ConnectionStrings__PortfolioRisk: Host=postgres;Port=5432;Database=${POSTGRES_DB:-portfolio_risk};Username=${POSTGRES_USER:-portfolio_risk};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a local-only secret}
+      REDIS_URL: redis://redis:6379/0
+      RabbitMQ__Uri: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      RabbitMQ__PrefetchCount: ${RabbitMQ__PrefetchCount:-4}
+      Outbox__BatchSize: ${Outbox__BatchSize:-20}
+      Outbox__PollIntervalMilliseconds: ${Outbox__PollIntervalMilliseconds:-500}
+      Outbox__ClaimExpirySeconds: ${Outbox__ClaimExpirySeconds:-30}
+      RabbitMq__MaxAttempts: ${RabbitMq__MaxAttempts:-3}
+      RabbitMq__InitialDelayMilliseconds: ${RabbitMq__InitialDelayMilliseconds:-500}
+      RabbitMq__MaxDelayMilliseconds: ${RabbitMq__MaxDelayMilliseconds:-30000}
+      RabbitMq__BackoffMultiplier: ${RabbitMq__BackoffMultiplier:-2}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      portfolio-risk-engine:
+        condition: service_healthy
+    networks:
+      - portfolio-risk
+
+volumes:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:
+
+networks:
+  portfolio-risk:
+    driver: bridge

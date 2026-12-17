@@ -24,3 +24,10 @@ Thumbs.db
 
 # Logs
 *.log
+# .NET build artifacts
+**/bin/
+**/obj/
+**/TestResults/
+
+# TypeScript build info
+*.tsbuildinfo

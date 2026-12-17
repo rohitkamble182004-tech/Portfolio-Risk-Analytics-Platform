@@ -1,0 +1,195 @@
+syntax = "proto3";
+
+package risk.v1;
+
+option csharp_namespace = "PortfolioRisk.RiskGrpc.V1";
+
+// Calculation-only internal contract. No authentication tokens are accepted.
+// organization_id is opaque tracing context and is never authorization proof.
+service RiskEngineService {
+  rpc CalculateRisk(CalculateRiskRequest) returns (CalculateRiskResponse);
+  rpc RunMonteCarlo(RunMonteCarloRequest) returns (RunMonteCarloResponse);
+  rpc CalculateVolatilityMetrics(CalculateVolatilityRequest) returns (CalculateVolatilityResponse);
+  rpc CalculateCovariance(CalculateCovarianceRequest) returns (CalculateCovarianceResponse);
+  rpc CalculateDrawdown(CalculateDrawdownRequest) returns (CalculateDrawdownResponse);
+  rpc CheckEngineHealth(EngineHealthRequest) returns (EngineHealthResponse);
+}
+
+message RiskInputBase {
+  string request_id = 1;
+  string correlation_id = 2;
+  string organization_id = 3; // tracing context only; not authorization
+  string portfolio_id = 4;
+  string calculation_version = 5;
+  string input_snapshot_hash = 6;
+  string currency = 7;
+  double portfolio_value = 8;
+  int32 lookback_days = 9;
+  double risk_free_rate = 10;
+  double minimum_acceptable_return = 11;
+  repeated HoldingInput holdings = 12;
+  repeated PriceSeries price_history = 13;
+  string market_data_as_of = 14;
+  string market_data_source = 15;
+  bool market_data_is_synthetic = 16;
+}
+
+message HoldingInput {
+  string ticker = 1;
+  double weight = 2;
+  double quantity = 3;
+  double current_price = 4;
+}
+
+message PriceSeries {
+  string ticker = 1;
+  repeated double prices = 2; // oldest to newest
+  repeated string dates = 3; // optional but recommended for validation
+}
+
+enum RiskMethod {
+  RISK_METHOD_UNSPECIFIED = 0;
+  HISTORICAL = 1;
+  PARAMETRIC = 2;
+  MONTE_CARLO = 3;
+}
+
+message CalculateRiskRequest {
+  RiskInputBase base = 1;
+  double confidence_level = 2;
+  int32 time_horizon = 3;
+  RiskMethod method = 4;
+}
+
+message CalculateRiskResponse {
+  CalculationMetadata metadata = 1;
+  repeated MetricValue metrics = 2;
+  double var_pct = 3;
+  double var_dollar = 4;
+  double cvar_pct = 5;
+  double cvar_dollar = 6;
+  optional double annualized_return = 7;
+  optional double annualized_volatility = 8;
+  optional double sharpe_ratio = 9;
+  optional double sortino_ratio = 10;
+  optional double max_drawdown = 11;
+  repeated DoubleArray correlation_matrix = 12;
+  repeated string tickers = 13;
+}
+
+enum SimulationModel {
+  SIMULATION_MODEL_UNSPECIFIED = 0;
+  CORRELATED_ARITHMETIC_NORMAL_V1 = 1;
+}
+
+message RunMonteCarloRequest {
+  RiskInputBase base = 1;
+  int32 num_simulations = 2;
+  int32 time_horizon = 3;
+  optional int32 random_seed = 4; // explicit presence; seed 0 is valid
+  double confidence_level = 5;
+  SimulationModel simulation_model = 6;
+}
+
+message RunMonteCarloResponse {
+  CalculationMetadata metadata = 1;
+  PercentileSet final_values = 2;
+  double var_dollar = 3;
+  double cvar_dollar = 4;
+  double probability_of_loss = 5;
+  double expected_final_value = 6;
+  repeated DoubleArray sampled_paths = 7;
+  int32 actual_random_seed = 8;
+  double initial_value = 9;
+  int32 num_simulations = 10;
+  int32 time_horizon = 11;
+}
+
+message CalculateVolatilityRequest {
+  RiskInputBase base = 1;
+}
+
+message CalculateVolatilityResponse {
+  CalculationMetadata metadata = 1;
+  repeated MetricValue metrics = 2;
+  double historical_volatility = 3;
+  double ewma_volatility = 4;
+  double portfolio_volatility = 5;
+  double rolling_volatility_last = 6;
+}
+
+message CalculateCovarianceRequest {
+  RiskInputBase base = 1;
+  CovarianceEstimator estimator = 2;
+}
+
+enum CovarianceEstimator {
+  COVARIANCE_ESTIMATOR_UNSPECIFIED = 0;
+  SAMPLE = 1;
+  EWMA = 2;
+}
+
+message CalculateCovarianceResponse {
+  CalculationMetadata metadata = 1;
+  repeated double covariance_flat = 2;
+  int32 dimension = 3;
+  repeated string tickers = 4;
+  string estimator = 5;
+}
+
+message CalculateDrawdownRequest {
+  RiskInputBase base = 1;
+}
+
+message CalculateDrawdownResponse {
+  CalculationMetadata metadata = 1;
+  double max_drawdown = 2;
+  repeated double drawdown_series = 3;
+}
+
+message CalculationMetadata {
+  string request_id = 1;
+  string engine_version = 2;
+  string calculation_version = 3;
+  string simulation_model = 4;
+  int64 duration_ms = 5;
+  repeated string warnings = 6;
+  repeated string validation_errors = 7;
+  string correlation_id = 8;
+}
+
+message MetricValue {
+  string name = 1;
+  double value = 2;
+  string unit = 3; // fraction, currency, ratio, percentage, probability
+}
+
+message PercentileSet {
+  double p5 = 1;
+  double p10 = 2;
+  double p25 = 3;
+  double p50 = 4;
+  double p75 = 5;
+  double p90 = 6;
+  double p95 = 7;
+}
+
+message DoubleArray {
+  repeated double values = 1;
+}
+
+message EngineHealthRequest {
+  string request_id = 1;
+  string correlation_id = 2;
+  string organization_id = 3; // tracing context only
+}
+
+message EngineHealthResponse {
+  string engine_version = 1;
+  bool numpy_ok = 2;
+  bool pandas_ok = 3;
+  bool scipy_ok = 4;
+  bool legacy_analytics_available = 5;
+  string correlation_id = 6;
+  repeated string warnings = 7;
+}
