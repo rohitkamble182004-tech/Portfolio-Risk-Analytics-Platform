@@ -10,6 +10,7 @@ using PortfolioRisk.Application.Abstractions;
 using PortfolioRisk.Application.Authentication;
 using PortfolioRisk.Application.Authorization;
 using PortfolioRisk.Domain;
+using PortfolioRisk.Domain.Assets;
 using PortfolioRisk.Domain.Identity;
 using PortfolioRisk.Infrastructure.Persistence;
 using PortfolioRisk.Infrastructure.Security;
@@ -344,5 +345,35 @@ public sealed class Phase3SecurityTests : IClassFixture<Phase3PostgresFixture>
 
         bHoldings.Should().BeEmpty("B cannot access A's holdings");
         bRiskHistory.Should().BeEmpty("B cannot access A's risk history");
+    }
+
+    [Fact]
+    public async Task CrossTenant_MultiAssetHoldings_AndTransactions_Inaccessible_RequiresPostgres()
+    {
+        var a = await CreateTenantAsync("AssetA");
+        var b = await CreateTenantAsync("AssetB");
+
+        var portfolioId = Guid.NewGuid();
+        await a.Context.Portfolios.AddAsync(
+            new Portfolio(portfolioId, a.OrganizationId, "MultiAssetPortfolio", 100m, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+        await a.Context.SaveChangesAsync();
+
+        var holding = AssetHolding.Create(portfolioId, a.OrganizationId, MultiAssetSeed.Apple,
+            1.5m, 150m, "USD", DateTimeOffset.UtcNow);
+        var transaction = Transaction.Create(portfolioId, a.OrganizationId, MultiAssetSeed.Apple,
+            TransactionType.Buy, 1.5m, 150m, "USD", DateTimeOffset.UtcNow);
+        await a.Context.AssetHoldings.AddAsync(holding);
+        await a.Context.AssetTransactions.AddAsync(transaction);
+        await a.Context.SaveChangesAsync();
+
+        // Rows genuinely exist, so an empty result can only come from the tenant filter.
+        (await a.Context.AssetHoldings.IgnoreQueryFilters().CountAsync(h => h.Id == holding.Id)).Should().Be(1);
+        (await a.Context.AssetTransactions.IgnoreQueryFilters().CountAsync(t => t.Id == transaction.Id)).Should().Be(1);
+
+        var bHoldings = await b.Context.AssetHoldings.AsNoTracking().ToListAsync();
+        var bTransactions = await b.Context.AssetTransactions.AsNoTracking().ToListAsync();
+
+        bHoldings.Should().BeEmpty("B cannot access A's multi-asset holdings");
+        bTransactions.Should().BeEmpty("B cannot access A's transactions");
     }
 }

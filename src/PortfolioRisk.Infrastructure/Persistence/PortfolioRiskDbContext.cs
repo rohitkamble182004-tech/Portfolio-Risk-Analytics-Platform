@@ -8,7 +8,7 @@ using PortfolioRisk.Domain.RiskManagement;
 
 namespace PortfolioRisk.Infrastructure.Persistence;
 
-public sealed class PortfolioRiskDbContext(
+public sealed partial class PortfolioRiskDbContext(
     DbContextOptions<PortfolioRiskDbContext> options,
     ITenantContext tenantContext) : DbContext(options)
 {
@@ -47,6 +47,7 @@ public sealed class PortfolioRiskDbContext(
         ConfigureRiskOrchestrationSchema(modelBuilder);
         ConfigurePhase4eRiskManagementSchema(modelBuilder);
         ConfigurePhase4dAsyncSchema(modelBuilder);
+        ConfigureMultiAssetSchema(modelBuilder);
     }
 
     private void ConfigureExistingSchema(ModelBuilder modelBuilder)

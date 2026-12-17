@@ -22,6 +22,793 @@ namespace PortfolioRisk.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.AssetHolding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("AverageCost")
+                        .HasColumnType("numeric(30,18)")
+                        .HasColumnName("average_cost");
+
+                    b.Property<decimal?>("BaseValue")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("base_value");
+
+                    b.Property<string>("CostCurrency")
+                        .IsRequired()
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("cost_currency");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<decimal?>("FxRateToBase")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("fx_rate_to_base");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<DateTimeOffset>("OpenedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at_utc");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("PortfolioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("portfolio_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("numeric(30,18)")
+                        .HasColumnName("quantity");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .HasDatabaseName("IX_asset_holdings_InstrumentId");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("IX_asset_holdings_OrganizationId");
+
+                    b.HasIndex("PortfolioId");
+
+                    b.HasIndex("OrganizationId", "PortfolioId")
+                        .HasDatabaseName("IX_asset_holdings_OrganizationId_PortfolioId");
+
+                    b.ToTable("asset_holdings", (string)null);
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.BondDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("CouponRate")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("coupon_rate");
+
+                    b.Property<string>("CreditRating")
+                        .IsRequired()
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("credit_rating");
+
+                    b.Property<decimal?>("Duration")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("duration");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<DateTimeOffset>("MaturityDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("maturity_date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_bond_details_InstrumentId");
+
+                    b.ToTable("bond_details", (string)null);
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.CommodityDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("ContractSize")
+                        .HasColumnType("numeric(30,8)")
+                        .HasColumnName("contract_size");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<string>("Unit")
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_commodity_details_InstrumentId");
+
+                    b.ToTable("commodity_details", (string)null);
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.CryptoDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<decimal?>("MaxSupply")
+                        .HasColumnType("numeric(30,8)")
+                        .HasColumnName("max_supply");
+
+                    b.Property<string>("Network")
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("network");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_crypto_details_InstrumentId");
+
+                    b.ToTable("crypto_details", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("66666666-6666-6666-6666-000000000001"),
+                            InstrumentId = new Guid("33333333-3333-3333-3333-000000000001"),
+                            MaxSupply = 21000000m,
+                            Network = "Bitcoin"
+                        },
+                        new
+                        {
+                            Id = new Guid("66666666-6666-6666-6666-000000000002"),
+                            InstrumentId = new Guid("33333333-3333-3333-3333-000000000002"),
+                            Network = "Ethereum"
+                        });
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.EquityDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Industry")
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("industry");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<string>("MarketCapBand")
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("market_cap_band");
+
+                    b.Property<string>("Sector")
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("sector");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_equity_details_InstrumentId");
+
+                    b.ToTable("equity_details", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-000000000001"),
+                            Industry = "Consumer Electronics",
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000001"),
+                            MarketCapBand = "MEGA",
+                            Sector = "Technology"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-000000000002"),
+                            Industry = "Software",
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000002"),
+                            MarketCapBand = "MEGA",
+                            Sector = "Technology"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-000000000003"),
+                            Industry = "Internet Services",
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000003"),
+                            MarketCapBand = "MEGA",
+                            Sector = "Communication Services"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-000000000004"),
+                            Industry = "E-Commerce",
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000004"),
+                            MarketCapBand = "MEGA",
+                            Sector = "Consumer Discretionary"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-000000000005"),
+                            Industry = "Semiconductors",
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000005"),
+                            MarketCapBand = "MEGA",
+                            Sector = "Technology"
+                        });
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.EtfDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("ExpenseRatio")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("expense_ratio");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<string>("ReplicationMethod")
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("replication_method");
+
+                    b.Property<string>("UnderlyingIndex")
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("underlying_index");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_etf_details_InstrumentId");
+
+                    b.ToTable("etf_details", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("55555555-5555-5555-5555-000000000001"),
+                            ExpenseRatio = 0.0945m,
+                            InstrumentId = new Guid("22222222-2222-2222-2222-000000000001"),
+                            ReplicationMethod = "PHYSICAL",
+                            UnderlyingIndex = "S&P 500"
+                        },
+                        new
+                        {
+                            Id = new Guid("55555555-5555-5555-5555-000000000002"),
+                            ExpenseRatio = 0.20m,
+                            InstrumentId = new Guid("22222222-2222-2222-2222-000000000002"),
+                            ReplicationMethod = "PHYSICAL",
+                            UnderlyingIndex = "Nasdaq-100"
+                        },
+                        new
+                        {
+                            Id = new Guid("55555555-5555-5555-5555-000000000003"),
+                            ExpenseRatio = 0.03m,
+                            InstrumentId = new Guid("22222222-2222-2222-2222-000000000003"),
+                            ReplicationMethod = "PHYSICAL",
+                            UnderlyingIndex = "CRSP US Total Market"
+                        });
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.ForexDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BaseCurrency")
+                        .IsRequired()
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("base_currency");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<string>("QuoteCurrency")
+                        .IsRequired()
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("quote_currency");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_forex_details_InstrumentId");
+
+                    b.ToTable("forex_details", (string)null);
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.FundDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("ExpenseRatio")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("expense_ratio");
+
+                    b.Property<string>("FundFamily")
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("fund_family");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_fund_details_InstrumentId");
+
+                    b.ToTable("fund_details", (string)null);
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.Instrument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AssetClass")
+                        .HasColumnType("integer")
+                        .HasColumnName("asset_class");
+
+                    b.Property<string>("Country")
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("DataAvailability")
+                        .IsRequired()
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("data_availability");
+
+                    b.Property<string>("Exchange")
+                        .IsRequired()
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("exchange");
+
+                    b.Property<string>("Figi")
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("figi");
+
+                    b.Property<string>("Isin")
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("isin");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Symbol")
+                        .IsRequired()
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("symbol");
+
+                    b.Property<string>("TradingStatus")
+                        .IsRequired()
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trading_status");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Exchange", "Symbol")
+                        .IsUnique()
+                        .HasDatabaseName("IX_instruments_Exchange_Symbol");
+
+                    b.ToTable("instruments", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-000000000001"),
+                            AssetClass = 0,
+                            Country = "US",
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_AND_DAILY",
+                            Exchange = "XNAS",
+                            Name = "Apple Inc.",
+                            Symbol = "AAPL",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-000000000002"),
+                            AssetClass = 0,
+                            Country = "US",
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_AND_DAILY",
+                            Exchange = "XNAS",
+                            Name = "Microsoft Corporation",
+                            Symbol = "MSFT",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-000000000003"),
+                            AssetClass = 0,
+                            Country = "US",
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_AND_DAILY",
+                            Exchange = "XNAS",
+                            Name = "Alphabet Inc. Class A",
+                            Symbol = "GOOGL",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-000000000004"),
+                            AssetClass = 0,
+                            Country = "US",
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_AND_DAILY",
+                            Exchange = "XNAS",
+                            Name = "Amazon.com Inc.",
+                            Symbol = "AMZN",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-000000000005"),
+                            AssetClass = 0,
+                            Country = "US",
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_AND_DAILY",
+                            Exchange = "XNAS",
+                            Name = "NVIDIA Corporation",
+                            Symbol = "NVDA",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-000000000001"),
+                            AssetClass = 1,
+                            Country = "US",
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_AND_DAILY",
+                            Exchange = "ARCX",
+                            Name = "SPDR S&P 500 ETF Trust",
+                            Symbol = "SPY",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-000000000002"),
+                            AssetClass = 1,
+                            Country = "US",
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_AND_DAILY",
+                            Exchange = "XNAS",
+                            Name = "Invesco QQQ Trust",
+                            Symbol = "QQQ",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-000000000003"),
+                            AssetClass = 1,
+                            Country = "US",
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_AND_DAILY",
+                            Exchange = "ARCX",
+                            Name = "Vanguard Total Stock Market ETF",
+                            Symbol = "VTI",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-000000000001"),
+                            AssetClass = 6,
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_ONLY",
+                            Exchange = "NONE",
+                            Name = "Bitcoin",
+                            Symbol = "BTC/USD",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-000000000002"),
+                            AssetClass = 6,
+                            CreatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            DataAvailability = "QUOTE_ONLY",
+                            Exchange = "NONE",
+                            Name = "Ethereum",
+                            Symbol = "ETH/USD",
+                            TradingStatus = "ACTIVE",
+                            UpdatedAtUtc = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        });
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.ProviderMapping", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_primary");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("ProviderSymbol")
+                        .IsRequired()
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider_symbol");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .HasDatabaseName("IX_provider_mappings_InstrumentId");
+
+                    b.HasIndex("Provider", "ProviderSymbol")
+                        .IsUnique()
+                        .HasDatabaseName("IX_provider_mappings_Provider_ProviderSymbol");
+
+                    b.ToTable("provider_mappings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000001"),
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000001"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "AAPL"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000002"),
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000002"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "MSFT"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000003"),
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000003"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "GOOGL"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000004"),
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000004"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "AMZN"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000005"),
+                            InstrumentId = new Guid("11111111-1111-1111-1111-000000000005"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "NVDA"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000006"),
+                            InstrumentId = new Guid("22222222-2222-2222-2222-000000000001"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "SPY"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000007"),
+                            InstrumentId = new Guid("22222222-2222-2222-2222-000000000002"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "QQQ"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000008"),
+                            InstrumentId = new Guid("22222222-2222-2222-2222-000000000003"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "VTI"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000009"),
+                            InstrumentId = new Guid("33333333-3333-3333-3333-000000000001"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "BINANCE:BTCUSDT"
+                        },
+                        new
+                        {
+                            Id = new Guid("77777777-7777-7777-7777-000000000010"),
+                            InstrumentId = new Guid("33333333-3333-3333-3333-000000000002"),
+                            IsPrimary = true,
+                            Provider = "Finnhub",
+                            ProviderSymbol = "BINANCE:ETHUSDT"
+                        });
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.ReitDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<decimal?>("LeverageRatio")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("leverage_ratio");
+
+                    b.Property<string>("PropertySector")
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("property_sector");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_reit_details_InstrumentId");
+
+                    b.ToTable("reit_details", (string)null);
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.Transaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("BaseValue")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("base_value");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<decimal?>("FxRateToBase")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("fx_rate_to_base");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at_utc");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("PortfolioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("portfolio_id");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("numeric(30,18)")
+                        .HasColumnName("price");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("numeric(30,18)")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId")
+                        .HasDatabaseName("IX_asset_transactions_InstrumentId");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("IX_asset_transactions_OrganizationId");
+
+                    b.HasIndex("PortfolioId");
+
+                    b.HasIndex("OrganizationId", "PortfolioId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_asset_transactions_OrganizationId_PortfolioId_OccurredAtUtc");
+
+                    b.ToTable("asset_transactions", (string)null);
+                });
+
             modelBuilder.Entity("PortfolioRisk.Domain.AsyncProcessing.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1942,6 +2729,170 @@ namespace PortfolioRisk.Infrastructure.Persistence.Migrations
                     b.ToTable("capability_registry", (string)null);
                 });
 
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.AssetHolding", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_holdings_instruments_InstrumentId");
+
+                    b.HasOne("PortfolioRisk.Domain.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_holdings_organizations_OrganizationId");
+
+                    b.HasOne("PortfolioRisk.Domain.Portfolio", "Portfolio")
+                        .WithMany()
+                        .HasForeignKey("PortfolioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_holdings_portfolios_PortfolioId");
+
+                    b.Navigation("Instrument");
+
+                    b.Navigation("Portfolio");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.BondDetail", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_bond_details_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.CommodityDetail", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_commodity_details_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.CryptoDetail", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_crypto_details_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.EquityDetail", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_equity_details_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.EtfDetail", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_etf_details_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.ForexDetail", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_forex_details_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.FundDetail", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_fund_details_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.ProviderMapping", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany("ProviderMappings")
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_provider_mappings_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.ReitDetail", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_reit_details_instruments_InstrumentId");
+
+                    b.Navigation("Instrument");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.Transaction", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Assets.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_transactions_instruments_InstrumentId");
+
+                    b.HasOne("PortfolioRisk.Domain.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_transactions_organizations_OrganizationId");
+
+                    b.HasOne("PortfolioRisk.Domain.Portfolio", "Portfolio")
+                        .WithMany()
+                        .HasForeignKey("PortfolioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_transactions_portfolios_PortfolioId");
+
+                    b.Navigation("Instrument");
+
+                    b.Navigation("Portfolio");
+                });
+
             modelBuilder.Entity("PortfolioRisk.Domain.AsyncProcessing.OutboxMessage", b =>
                 {
                     b.HasOne("PortfolioRisk.Domain.Identity.Organization", null)
@@ -2193,6 +3144,11 @@ namespace PortfolioRisk.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_simulation_results_risk_calculations_RiskCalculationId");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.Assets.Instrument", b =>
+                {
+                    b.Navigation("ProviderMappings");
                 });
 
             modelBuilder.Entity("PortfolioRisk.Domain.Identity.Organization", b =>
