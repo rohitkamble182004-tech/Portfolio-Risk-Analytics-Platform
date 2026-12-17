@@ -149,7 +149,7 @@ const RegisterPage: NextPage = () => {
                 <div style={{ color: "var(--text-secondary)", fontSize: "0.82rem", margin: 0 }}>
                   Create your workspace
                   <br />
-                  You'll be the owner of a new workspace with your own portfolios.
+                  You&apos;ll be the owner of a new workspace with your own portfolios.
                 </div>
               )}
 

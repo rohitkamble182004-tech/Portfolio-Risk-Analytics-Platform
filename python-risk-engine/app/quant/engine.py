@@ -317,6 +317,13 @@ def calculate_advanced_risk(request: RiskRequestInput) -> RiskResult:
                        unit="matrix_mean", req=request, window=window, inputs={**base_inputs, "metric": "cov"}))
     metrics.append(_mk(name="correlation_matrix", value=float(corr.to_numpy().mean()), method="pearson",
                        unit="matrix_mean", req=request, window=window, inputs={**base_inputs, "metric": "corr"}))
+    # Pairwise correlation values for heatmap rendering (no fabrication).
+    for i, si in enumerate(symbols):
+        for j, sj in enumerate(symbols):
+            metrics.append(_mk(name="correlation_pair", value=float(corr.iloc[i, j]), method="pearson_pairwise",
+                               unit="ratio", req=request, window=window,
+                               inputs={**base_inputs, "metric": "corr_pair", "pair": f"{si}|{sj}"},
+                               symbol=f"{si}|{sj}"))
     metrics.append(_mk(name="concentration_hhi", value=concentration_hhi(weights_arr), method="herfindahl_hirschman",
                        unit="ratio", req=request, window=window, inputs={**base_inputs, "metric": "hhi"}))
     metrics.append(_mk(name="concentration_top3", value=top_n_weight(weights_arr, 3), method="top_n_weight",

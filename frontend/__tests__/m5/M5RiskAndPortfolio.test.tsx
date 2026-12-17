@@ -64,4 +64,27 @@ describe("M5 AdvancedRiskPanel", () => {
     expect(screen.getByText(/yfinance \(beta\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Methodology: m4-quant-v1/i)).toBeInTheDocument();
   });
+
+  it("renders correlation heatmap NxN from pairwise engine output", () => {
+    const mk = (a: string, b: string, v: number) => ({
+      name: "correlation_pair", value: v, method: "pearson_pairwise", unit: "ratio", inputsHash: "h",
+      dataWindowStart: "2024-01-01", dataWindowEnd: "2024-01-10", frequency: "daily", confidence: null,
+      currency: "USD", annualization: "daily:252", dataSource: "yfinance", status: "ok", reason: "",
+      assetClass: "", symbol: `${a}|${b}`,
+    });
+    const data: AdvancedRiskResponse = {
+      ...baseResponse,
+      metrics: [
+        { ...baseResponse.metrics[0], name: "correlation_matrix", value: 0.5, method: "pearson", unit: "matrix_mean" },
+        mk("AAPL","AAPL",1), mk("AAPL","MSFT",0.8), mk("AAPL","SPY",0.6),
+        mk("MSFT","AAPL",0.8), mk("MSFT","MSFT",1), mk("MSFT","SPY",0.7),
+        mk("SPY","AAPL",0.6), mk("SPY","MSFT",0.7), mk("SPY","SPY",1),
+      ],
+    };
+    const { container } = render(<AdvancedRiskPanel data={data} isLoading={false} error={null} onRun={jest.fn()} />);
+    expect(screen.getByText(/Correlation matrix \(3x3\)/i)).toBeInTheDocument();
+    // 3x3 cells + 3 column headers + 3 row headers = 9 cells
+    expect(container.querySelectorAll('.adv-heatmap__cell').length).toBe(9);
+    expect(screen.getAllByText('AAPL').length).toBeGreaterThan(0);
+  });
 });

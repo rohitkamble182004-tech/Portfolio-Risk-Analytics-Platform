@@ -47,13 +47,48 @@ function MetricTile({ metric }: { metric: AdvancedMetric }) {
 }
 
 function CorrelationHeatmap({ metrics }: { metrics: AdvancedMetric[] }) {
-  const symbols = Array.from(new Set(metrics.filter((m) => m.symbol && !m.symbol.includes("|") && m.name === "marginal_var").map((m) => m.symbol)));
+  const pairMetrics = metrics.filter((m) => m.name === "correlation_pair" && m.symbol?.includes("|"));
   const mean = metrics.find((m) => m.name === "correlation_matrix");
-  if (symbols.length < 2) {
+  const symbolSet = new Set<string>();
+  pairMetrics.forEach((m) => { const [a, b] = (m.symbol || "").split("|"); if (a) symbolSet.add(a); if (b) symbolSet.add(b); });
+  const symbols = Array.from(symbolSet);
+  if (symbols.length < 2 || pairMetrics.length === 0) {
     if (!mean) return null;
-    return <div className="adv-note" title={tooltip(mean)}>Correlation matrix average: {mean.value != null ? mean.value.toFixed(4) : "n/a"} (per-asset matrix requires symbol-pair series).</div>;
+    return <div className="adv-note" title={tooltip(mean)}>Correlation matrix average: {mean.value != null ? mean.value.toFixed(4) : "n/a"} (pairwise matrix not available).</div>;
   }
-  return <div className="adv-note" title={mean ? tooltip(mean) : undefined}>Correlation matrix: {symbols.length}x{symbols.length} universe ({symbols.join(", ")}). Average correlation: {mean?.value != null ? mean.value.toFixed(4) : "n/a"}. Pairwise heatmap cells render when pairwise series are supplied.</div>;
+  const n = symbols.length;
+  const matrix: (number | null)[][] = Array.from({ length: n }, () => Array(n).fill(null));
+  for (const m of pairMetrics) {
+    const [a, b] = (m.symbol || "").split("|");
+    const i = symbols.indexOf(a); const j = symbols.indexOf(b);
+    if (i >= 0 && j >= 0) matrix[i][j] = m.value;
+  }
+  const color = (v: number | null) => {
+    if (v == null || !Number.isFinite(v)) return "#f6f8fa";
+    const x = Math.max(-1, Math.min(1, v));
+    if (x >= 0) return `rgba(29,111,66,${0.12 + x * 0.78})`;
+    return `rgba(207,34,46,${0.12 + Math.abs(x) * 0.78})`;
+  };
+  return (
+    <div className="adv-heatmap-wrap">
+      <div className="adv-section-title">Correlation matrix ({n}x{n})</div>
+      <div className="adv-heatmap" style={{ gridTemplateColumns: `90px repeat(${n}, minmax(64px, 1fr))` }}>
+        <div />
+        {symbols.map((s) => <div key={`h-${s}`} className="adv-heatmap__hdr" title={s}>{s}</div>)}
+        {symbols.map((row, i) => (
+          <React.Fragment key={row}>
+            <div className="adv-heatmap__rowhdr" title={row}>{row}</div>
+            {symbols.map((col, j) => {
+              const v = matrix[i][j];
+              const title = `${row} vs ${col}: ${v == null ? "n/a" : v.toFixed(4)}\nMethod: pearson_pairwise\nSource: ${mean?.dataSource || "n/a"}`;
+              return <div key={`${row}-${col}`} className="adv-heatmap__cell" style={{ background: color(v) }} title={title}>{v == null ? "—" : v.toFixed(2)}</div>;
+            })}
+          </React.Fragment>
+        ))}
+      </div>
+      <div className="adv-note" style={{marginTop:8}} title={mean ? tooltip(mean) : undefined}>Scale: -1 (red) to +1 (green). Values from engine pairwise Pearson correlation.</div>
+    </div>
+  );
 }
 
 function ComponentVarBars({ metrics }: { metrics: AdvancedMetric[] }) {
@@ -153,6 +188,10 @@ export const AdvancedRiskPanel: React.FC<Props> = ({ data, isLoading, error, onR
         .adv-bar-track{height:10px;background:#eaeef2;border-radius:999px;overflow:hidden}
         .adv-bar-fill{height:100%;background:#0969da;border-radius:999px}
         .adv-bar-val{font-size:12px;color:var(--text-primary,#1f2328);text-align:right}
+        .adv-heatmap-wrap{margin:12px 0 16px;overflow:auto}
+        .adv-heatmap{display:grid;gap:4px;min-width:320px;align-items:stretch}
+        .adv-heatmap__hdr,.adv-heatmap__rowhdr{font-size:11px;color:var(--text-secondary,#57606a);padding:6px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+        .adv-heatmap__cell{font-size:11px;padding:8px 4px;text-align:center;border-radius:4px;color:#1f2328;border:1px solid rgba(27,31,36,0.06)}
         .adv-footnote{margin-top:14px;font-size:12px;color:var(--text-muted,#6e7781)}
         @media (max-width:700px){.adv-bar-row{grid-template-columns:70px 1fr 80px}.adv-panel{padding:14px}}
       `}</style>

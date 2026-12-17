@@ -12,7 +12,7 @@ export function RiskAllocationGauge({ metrics }: { metrics: any }) {
     return (
       <div className="empty-state" style={{ padding: "1.25rem 0" }}>
         <p style={{ fontSize: "0.8rem" }}>
-          Systematic/idiosyncratic risk split and beta aren't available for this portfolio yet.
+          Systematic/idiosyncratic risk split and beta aren&apos;t available for this portfolio yet.
         </p>
       </div>
     );
