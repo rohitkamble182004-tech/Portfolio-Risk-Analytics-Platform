@@ -35,6 +35,7 @@ public static class SecurityServiceExtensions
         services.Configure<PasswordPolicy>(configuration.GetSection("PasswordPolicy"));
         services.Configure<RegistrationOptions>(configuration.GetSection("Registration"));
         services.Configure<RateLimitingOptions>(configuration.GetSection("RateLimiting"));
+        services.Configure<EmailVerificationOptions>(configuration.GetSection("EmailVerification"));
 
         var jwtOptions = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
         if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey))

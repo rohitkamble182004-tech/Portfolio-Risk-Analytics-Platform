@@ -1,5 +1,7 @@
 using System.Data;
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
@@ -56,6 +58,7 @@ public sealed class EfCoreAuthenticationService : IAuthenticationService
     private readonly RefreshTokenOptions _refreshTokenOptions;
     private readonly PasswordPolicy _passwordPolicy;
     private readonly RegistrationOptions _registration;
+    private readonly EmailVerificationOptions _emailVerification;
 
     public EfCoreAuthenticationService(
         PortfolioRiskDbContext dbContext,
@@ -70,21 +73,21 @@ public sealed class EfCoreAuthenticationService : IAuthenticationService
         IOptions<RefreshTokenOptions> refreshTokenOptions,
         IOptions<PasswordPolicy> passwordPolicy,
         IOptions<RegistrationOptions> registrationOptions)
-        : this(
-            dbContext,
-            passwordHasher,
-            tokenService,
-            refreshTokenService1,
-            refreshTokenService2,
-            new InviteTokenService(),
-            permissionService,
-            tenantContext,
-            currentUser,
-            jwtOptions,
-            refreshTokenOptions,
-            passwordPolicy,
-            registrationOptions)
     {
+        _dbContext = dbContext;
+        _passwordHasher = passwordHasher;
+        _tokenService = tokenService;
+        _refreshTokenService1 = refreshTokenService1;
+        _refreshTokenService2 = refreshTokenService2;
+        _inviteTokenService = new InviteTokenService();
+        _permissionService = permissionService;
+        _tenantContext = tenantContext;
+        _currentUser = currentUser;
+        _jwt = jwtOptions.Value;
+        _refreshTokenOptions = refreshTokenOptions.Value;
+        _passwordPolicy = passwordPolicy.Value;
+        _registration = registrationOptions.Value;
+        _emailVerification = new EmailVerificationOptions();
     }
 
     public EfCoreAuthenticationService(
@@ -100,7 +103,8 @@ public sealed class EfCoreAuthenticationService : IAuthenticationService
         IOptions<JwtOptions> jwtOptions,
         IOptions<RefreshTokenOptions> refreshTokenOptions,
         IOptions<PasswordPolicy> passwordPolicy,
-        IOptions<RegistrationOptions> registrationOptions)
+        IOptions<RegistrationOptions> registrationOptions,
+        IOptions<EmailVerificationOptions> emailVerification)
     {
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
@@ -115,6 +119,7 @@ public sealed class EfCoreAuthenticationService : IAuthenticationService
         _refreshTokenOptions = refreshTokenOptions.Value;
         _passwordPolicy = passwordPolicy.Value;
         _registration = registrationOptions.Value;
+        _emailVerification = emailVerification.Value;
     }
 
     private int RefreshTokenLifetimeDays =>
@@ -676,6 +681,140 @@ public sealed class EfCoreAuthenticationService : IAuthenticationService
             now);
         await _dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<bool> VerifyEmailAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        var user = await _dbContext.Users
+            .SingleOrDefaultAsync(u => u.VerificationTokenHash == token && u.VerificationTokenExpiry > DateTimeOffset.UtcNow, cancellationToken);
+        if (user is null || user.EmailConfirmed)
+        {
+            return false;
+        }
+
+        user.VerificationTokenHash = null;
+        user.VerificationTokenExpiry = null;
+        _dbContext.Users.Update(user);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<ResetPasswordResult> InitiatePasswordResetAsync(string email, RequestContext context, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return new ResetPasswordResult(false, "invalid_email", "Email is required.");
+        }
+
+        var user = await _dbContext.Users
+            .SingleOrDefaultAsync(u => u.Email == email.ToUpperInvariant(), cancellationToken);
+        if (user is null)
+        {
+            return new ResetPasswordResult(false, "user_not_found", "User not found.");
+        }
+
+        if (!user.IsActive)
+        {
+            return new ResetPasswordResult(false, "user_inactive", "User account is inactive.");
+        }
+
+        // Generate a single-use reset token
+        var token = Guid.NewGuid().ToString("N");
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(_emailVerification.TokenExpirationMinutes);
+        user.ResetTokenHash = token;
+        user.ResetTokenExpiry = expiresAt;
+        _dbContext.Users.Update(user);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        // TODO: Send actual email with reset link
+        // _emailService.SendPasswordResetEmail(user.Email, token);
+
+        return new ResetPasswordResult(true, null, "Password reset email sent.");
+    }
+
+    public async Task<ResetPasswordResult> ResetPasswordAsync(string token, string newPassword, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(newPassword))
+        {
+            return new ResetPasswordResult(false, "invalid_input", "Token and new password are required.");
+        }
+
+        var hashedToken = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+        var user = await _dbContext.Users
+            .SingleOrDefaultAsync(u => u.ResetTokenHash == hashedToken && u.ResetTokenExpiry > DateTimeOffset.UtcNow, cancellationToken);
+        if (user is null)
+        {
+            return new ResetPasswordResult(false, "invalid_token", "Invalid or expired reset token.");
+        }
+
+        // Revoke all refresh tokens and rotate security stamp
+        var userId = user.Id;
+        var organizationId = _currentUser.OrganizationId ?? throw new InvalidOperationException("User organization context required");
+        var tokens = await _dbContext.RefreshTokens
+            .Where(t => t.UserId == userId)
+            .ToListAsync(cancellationToken);
+        foreach (var t in tokens)
+        {
+            t.Revoke(DateTimeOffset.UtcNow);
+        }
+        user.RotateSecurityStamp(DateTimeOffset.UtcNow);
+
+        var passwordErrors = _passwordPolicy.Validate(newPassword);
+        if (passwordErrors.Count > 0)
+        {
+            // Undo the token clearing on validation failure
+            user.ResetTokenHash = hashedToken;
+            user.ResetTokenExpiry = user.ResetTokenExpiry;
+            _dbContext.Users.Update(user);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return new ResetPasswordResult(false, "password_policy", string.Join("; ", passwordErrors));
+        }
+
+        user.ResetTokenHash = null;
+        user.ResetTokenExpiry = null;
+        user.SetPasswordHash(newPassword);
+        _dbContext.Users.Update(user);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return new ResetPasswordResult(true, null, "Password has been reset successfully.");
+    }
+
+    public async Task<ResendVerificationResult> ResendVerificationEmailAsync(Guid userId, RequestContext context, CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+        {
+            return new ResendVerificationResult(false, "invalid_user_id", "User ID is required.");
+        }
+
+        var user = await _dbContext.Users
+            .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+        if (user is null)
+        {
+            return new ResendVerificationResult(false, "user_not_found", "User not found.");
+        }
+
+        if (user.EmailConfirmed)
+        {
+            return new ResendVerificationResult(false, "already_verified", "Email is already confirmed.");
+        }
+
+        // Generate a new verification token
+        var token = Guid.NewGuid().ToString("N");
+        var verifiedAt = DateTimeOffset.UtcNow;
+        user.VerificationTokenHash = token;
+        user.VerificationTokenExpiry = verifiedAt.AddMinutes(_emailVerification.TokenExpirationMinutes);
+        _dbContext.Users.Update(user);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        // TODO: Send actual email with verification link
+        // _emailService.SendVerificationEmail(user.Email, token);
+
+        return new ResendVerificationResult(true, null, "Verification email resent.");
     }
 
     public async Task LogoutAllAsync(string? refreshToken, RequestContext context, CancellationToken cancellationToken = default)

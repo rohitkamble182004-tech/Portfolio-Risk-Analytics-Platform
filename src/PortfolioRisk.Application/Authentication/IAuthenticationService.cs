@@ -9,6 +9,10 @@ public interface IAuthenticationService
     Task LogoutAllAsync(string? refreshToken, RequestContext context, CancellationToken cancellationToken = default);
     Task<UserProfile?> GetCurrentUserAsync(Guid userId, Guid organizationId, CancellationToken cancellationToken = default);
     Task<RegistrationStatus> GetRegistrationStatusAsync(CancellationToken cancellationToken = default);
+    Task<bool> VerifyEmailAsync(string token, CancellationToken cancellationToken = default);
+    Task<ResendVerificationResult> ResendVerificationEmailAsync(Guid userId, RequestContext context, CancellationToken cancellationToken = default);
+    Task<ResetPasswordResult> ResetPasswordAsync(string token, string newPassword, CancellationToken cancellationToken = default);
+    Task<ResetPasswordResult> InitiatePasswordResetAsync(string email, RequestContext context, CancellationToken cancellationToken = default);
 }
 
 public sealed record RegisterCommand(
@@ -55,6 +59,16 @@ public sealed record AuthenticationResult(
             string.Empty);
     }
 }
+
+public sealed record ResendVerificationResult(
+    bool Success,
+    string? ErrorCode,
+    string? Message);
+
+public sealed record ResetPasswordResult(
+    bool Success,
+    string? ErrorCode,
+    string? Message);
 
 public sealed record UserProfile(
     Guid UserId,

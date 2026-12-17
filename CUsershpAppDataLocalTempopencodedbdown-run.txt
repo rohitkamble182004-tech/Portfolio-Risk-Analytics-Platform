@@ -1,0 +1,47 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  PortfolioRisk.Domain -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\src\PortfolioRisk.Domain\bin\Debug\net10.0\PortfolioRisk.Domain.dll
+  PortfolioRisk.Application -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\src\PortfolioRisk.Application\bin\Debug\net10.0\PortfolioRisk.Application.dll
+  PortfolioRisk.RiskGrpc -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\src\PortfolioRisk.RiskGrpc\bin\Debug\net10.0\PortfolioRisk.RiskGrpc.dll
+  PortfolioRisk.Infrastructure -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\src\PortfolioRisk.Infrastructure\bin\Debug\net10.0\PortfolioRisk.Infrastructure.dll
+  PortfolioRisk.Infrastructure.Tests -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\bin\Debug\net10.0\PortfolioRisk.Infrastructure.Tests.dll
+Test run for C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\bin\Debug\net10.0\PortfolioRisk.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.24]     PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_DeletePortfolio_Rejected_RequiresPostgres [FAIL]
+[xUnit.net 00:00:00.26]     PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_Holdings_RiskHistory_Inaccessible_RequiresPostgres [FAIL]
+[xUnit.net 00:00:00.26]     PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_ReadPortfolio_RequiresPostgres [FAIL]
+[xUnit.net 00:00:00.26]     PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_ForgedOrgId_Ignored_RequiresPostgres [FAIL]
+[xUnit.net 00:00:00.26]     PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_UpdatePortfolio_Rejected_RequiresPostgres [FAIL]
+[xUnit.net 00:00:00.26]     PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_ListPortfolios_ContainsOnlyOwn_RequiresPostgres [FAIL]
+  Failed PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_DeletePortfolio_Rejected_RequiresPostgres [1 ms]
+  Error Message:
+   System.InvalidOperationException : SIMULATED POSTGRES DOWN: database unavailable
+  Stack Trace:
+     at PortfolioRisk.Infrastructure.Tests.Phase3PostgresFixture.InitializeAsync() in C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\Phase3PersistenceIntegrationTests.cs:line 30
+  Failed PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_Holdings_RiskHistory_Inaccessible_RequiresPostgres [1 ms]
+  Error Message:
+   System.InvalidOperationException : SIMULATED POSTGRES DOWN: database unavailable
+  Stack Trace:
+     at PortfolioRisk.Infrastructure.Tests.Phase3PostgresFixture.InitializeAsync() in C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\Phase3PersistenceIntegrationTests.cs:line 30
+  Failed PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_ReadPortfolio_RequiresPostgres [1 ms]
+  Error Message:
+   System.InvalidOperationException : SIMULATED POSTGRES DOWN: database unavailable
+  Stack Trace:
+     at PortfolioRisk.Infrastructure.Tests.Phase3PostgresFixture.InitializeAsync() in C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\Phase3PersistenceIntegrationTests.cs:line 30
+  Failed PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_ForgedOrgId_Ignored_RequiresPostgres [1 ms]
+  Error Message:
+   System.InvalidOperationException : SIMULATED POSTGRES DOWN: database unavailable
+  Stack Trace:
+     at PortfolioRisk.Infrastructure.Tests.Phase3PostgresFixture.InitializeAsync() in C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\Phase3PersistenceIntegrationTests.cs:line 30
+  Failed PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_UpdatePortfolio_Rejected_RequiresPostgres [1 ms]
+  Error Message:
+   System.InvalidOperationException : SIMULATED POSTGRES DOWN: database unavailable
+  Stack Trace:
+     at PortfolioRisk.Infrastructure.Tests.Phase3PostgresFixture.InitializeAsync() in C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\Phase3PersistenceIntegrationTests.cs:line 30
+  Failed PortfolioRisk.Infrastructure.Tests.Phase3SecurityTests.CrossTenant_ListPortfolios_ContainsOnlyOwn_RequiresPostgres [1 ms]
+  Error Message:
+   System.InvalidOperationException : SIMULATED POSTGRES DOWN: database unavailable
+  Stack Trace:
+     at PortfolioRisk.Infrastructure.Tests.Phase3PostgresFixture.InitializeAsync() in C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\Phase3PersistenceIntegrationTests.cs:line 30
+
+Failed!  - Failed:     6, Passed:     0, Skipped:     0, Total:     6, Duration: 32 ms - PortfolioRisk.Infrastructure.Tests.dll (net10.0)

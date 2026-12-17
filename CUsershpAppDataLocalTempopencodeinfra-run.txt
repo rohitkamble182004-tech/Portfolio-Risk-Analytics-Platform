@@ -1,0 +1,9 @@
+  PortfolioRisk.Domain -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\src\PortfolioRisk.Domain\bin\Debug\net10.0\PortfolioRisk.Domain.dll
+  PortfolioRisk.Application -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\src\PortfolioRisk.Application\bin\Debug\net10.0\PortfolioRisk.Application.dll
+  PortfolioRisk.RiskGrpc -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\src\PortfolioRisk.RiskGrpc\bin\Debug\net10.0\PortfolioRisk.RiskGrpc.dll
+  PortfolioRisk.Infrastructure -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\src\PortfolioRisk.Infrastructure\bin\Debug\net10.0\PortfolioRisk.Infrastructure.dll
+  PortfolioRisk.Infrastructure.Tests -> C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\bin\Debug\net10.0\PortfolioRisk.Infrastructure.Tests.dll
+Test run for C:\Users\hp\Desktop\Portfolio-Risk-Dashboard\tests\PortfolioRisk.Infrastructure.Tests\bin\Debug\net10.0\PortfolioRisk.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    39, Skipped:     0, Total:    39, Duration: 24 s - PortfolioRisk.Infrastructure.Tests.dll (net10.0)

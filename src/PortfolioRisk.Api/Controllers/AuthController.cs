@@ -31,6 +31,53 @@ public sealed class AuthController(
         return Ok(new RegistrationStatusResponse(status.RegistrationOpen, status.InviteRequired));
     }
 
+    [HttpPost("verify-email")]
+    public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailRequest request, CancellationToken cancellationToken)
+    {
+        var result = await authenticationService.VerifyEmailAsync(request.Token, cancellationToken);
+        if (!result)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Verification failed",
+                Detail = "Invalid or expired verification token.",
+                Status = StatusCodes.Status400BadRequest,
+                Instance = Request.Path
+            });
+        }
+
+        return Ok(new { success = true });
+    }
+
+    [HttpPost("resend-verification-email")]
+    public async Task<IActionResult> ResendVerificationEmail([FromBody] ResendVerificationEmailRequest request, CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not { } userId || currentUser.OrganizationId is not { } organizationId)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Title = "Authentication required",
+                Detail = "A valid user and organization context are required.",
+                Status = StatusCodes.Status401Unauthorized,
+                Instance = Request.Path
+            });
+        }
+
+        var result = await authenticationService.ResendVerificationEmailAsync(userId, RequestContext(), cancellationToken);
+        if (result.Success)
+        {
+            return Ok(new { success = true, message = "Verification email resent." });
+        }
+
+        return BadRequest(new ProblemDetails
+        {
+            Title = "Resend failed",
+            Detail = result.Message ?? "Unknown error.",
+            Status = StatusCodes.Status400BadRequest,
+            Instance = Request.Path
+        });
+    }
+
     [HttpPost("register")]
     [EnableRateLimiting("registration")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
@@ -253,6 +300,10 @@ public sealed record AuthenticationResponse(
     DateTimeOffset AccessTokenExpiresAtUtc,
     string CsrfToken,
     string SessionId); // no RefreshToken field
+
+public sealed record VerifyEmailRequest(string Token);
+public sealed record ResendVerificationEmailRequest(Guid UserId);
+
 public sealed record MeResponse(
     string UserId,
     string OrganizationId,

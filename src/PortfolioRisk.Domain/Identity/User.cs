@@ -70,6 +70,12 @@ public sealed class User
         UpdatedAtUtc = nowUtc.ToUniversalTime();
     }
 
+    public void ConfirmEmail()
+    {
+        EmailConfirmed = true;
+        UpdatedAtUtc = DateTimeOffset.UtcNow;
+    }
+
     public void RotateSecurityStamp(DateTimeOffset nowUtc)
     {
         SecurityStamp = Guid.NewGuid().ToString("N");
@@ -84,4 +90,26 @@ public sealed class User
         if (!trimmed.Contains('@', StringComparison.Ordinal)) throw new DomainValidationException("Email must contain '@'.");
         return trimmed;
     }
+
+    public void SetPasswordHash(string passwordHash)
+    {
+        PasswordHash = passwordHash;
+        UpdatedAtUtc = DateTimeOffset.UtcNow;
+    }
+
+    public bool IsDeleted { get; private set; }
+    public DateTimeOffset? DeletedAtUtc { get; private set; }
+
+    public void SoftDelete(DateTimeOffset nowUtc)
+    {
+        IsDeleted = true;
+        DeletedAtUtc = nowUtc;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    public string? VerificationTokenHash { get; set; }
+    public DateTimeOffset? VerificationTokenExpiry { get; set; }
+
+    public string? ResetTokenHash { get; set; }
+    public DateTimeOffset? ResetTokenExpiry { get; set; }
 }

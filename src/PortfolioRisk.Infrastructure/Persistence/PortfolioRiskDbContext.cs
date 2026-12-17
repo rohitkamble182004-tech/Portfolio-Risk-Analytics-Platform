@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PortfolioRisk.Application.Abstractions;
+using PortfolioRisk.Infrastructure.MarketData.Capabilities;
 using PortfolioRisk.Domain;
 using PortfolioRisk.Domain.AsyncProcessing;
 using PortfolioRisk.Domain.Identity;
@@ -36,6 +37,7 @@ public sealed class PortfolioRiskDbContext(
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<Invite> Invites => Set<Invite>();
+    public DbSet<CapabilityEntity> CapabilityEntities => Set<CapabilityEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -596,6 +598,21 @@ public sealed class PortfolioRiskDbContext(
             entity.HasIndex(e => e.Action);
             entity.HasIndex(e => new { e.OrganizationId, e.OccurredAtUtc });
             entity.HasQueryFilter(e => _tenantContext.IsSystemContext || e.OrganizationId == _tenantContext.OrganizationId);
+        });
+
+        modelBuilder.Entity<CapabilityEntity>(entity =>
+        {
+            entity.ToTable("capability_registry");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Provider).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.ExchangeRegion).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.QuoteAvailable).HasDefaultValue(false);
+            entity.Property(e => e.HistoricalAvailable).HasDefaultValue(false);
+            entity.Property(e => e.FundamentalAvailable).HasDefaultValue(false);
+            entity.Property(e => e.Frequency).HasMaxLength(16);
+            entity.Property(e => e.EntitlementTier).HasMaxLength(32).HasDefaultValue("free");
+            entity.Property(e => e.LicensingNotes).HasMaxLength(256);
+            entity.Property(e => e.RateLimitPerSecond).HasColumnType("double precision");
         });
 
         modelBuilder.Entity<IdempotencyRecord>(entity =>
