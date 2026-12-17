@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import { usePortfolio, usePortfolioList } from "./usePortfolio";
 import { useRiskMetrics } from "./useRiskMetrics";
+import { useAdvancedRisk } from "./useAdvancedRisk";
 import { riskApi } from "../services/riskApi";
 import { safeNumber } from "../utils/dataAdapter";
 
@@ -31,6 +32,13 @@ export function useRiskMetricsPage() {
     error: riskError,
     refresh,
   } = useRiskMetrics(selectedId, riskPositions);
+
+  const advanced = useAdvancedRisk({
+    portfolioId: selectedId,
+    holdings: Array.isArray(portfolio?.holdings) ? (portfolio.holdings as any[]) : [],
+    baseCurrency: portfolio?.currency || "USD",
+    benchmark: (portfolio as any)?.benchmark || "SPY",
+  });
 
   useEffect(() => {
     riskApi.getMethods().then((data) => {
@@ -68,5 +76,7 @@ export function useRiskMetricsPage() {
     handleRunAnalysis,
     varData,
     cvarData,
+    advanced,
+    portfolio,
   };
 }

@@ -51,7 +51,7 @@ const emptyForm = (): FormState => ({
 const safeErr = (err: any): string => {
   const apiErr = err as ApiClientError;
   if (apiErr?.detail && typeof apiErr.detail === "string") return apiErr.detail;
-  return apiErr?.message ?? apiErr?.title ?? "Request failed.";
+  return apiErr?.message ?? (apiErr as any)?.title ?? "Request failed.";
 };
 
 const RiskLimitsPageView: NextPage = () => {
@@ -96,7 +96,7 @@ const RiskLimitsPageView: NextPage = () => {
       setBreaches(breachesPage);
     } catch (err: any) {
       setError(safeErr(err));
-      setCorrelationId((err as ApiClientError)?.correlationId ?? null);
+      setCorrelationId(((err as any)?.correlationId) ?? null);
     } finally { setLoading(false); }
   }, [selectedPortfolioId, enabledFilter, severityFilter, limitTypeFilter, page, pageSize]);
 
@@ -148,7 +148,7 @@ const RiskLimitsPageView: NextPage = () => {
       await load();
     } catch (err: any) {
       setError(safeErr(err));
-      setCorrelationId((err as ApiClientError)?.correlationId ?? null);
+      setCorrelationId(((err as any)?.correlationId) ?? null);
     } finally { setSubmitting(false); }
   };
 
@@ -161,7 +161,7 @@ const RiskLimitsPageView: NextPage = () => {
   return (
     <>
       <Head><title>Risk Limits — RiskLens</title></Head>
-      <AppShell active="risk-limits">
+      <AppShell active="var" headerCenter="Risk Limits">
         <div className="page-header">
           <div>
             <h1 className="page-header__title">Risk Limits</h1>

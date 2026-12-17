@@ -32,6 +32,7 @@ const PortfolioPage: NextPage = () => {
     riskLoading,
     isSubmitting,
     mutationError,
+    refresh,
     tab,
     setTab,
     fmt,
@@ -106,6 +107,15 @@ const PortfolioPage: NextPage = () => {
                 </p>
               </div>
               <div className="page-header__actions">
+                <button className="btn btn-secondary btn-sm" onClick={async () => {
+                  const name = prompt('Rename portfolio', safeString(portfolio.name));
+                  if (!name || !name.trim()) return;
+                  try { await (await import('../services/portfolioApi')).portfolioApi.patch(portfolio.id, { name: name.trim() }); refresh(); } catch (e:any) { alert(e?.message || 'Rename failed'); }
+                }}>Rename</button>
+                <button className="btn btn-secondary btn-sm" onClick={async () => {
+                  if (!confirm('Archive/delete this portfolio? This removes it from the active list.')) return;
+                  try { await (await import('../services/portfolioApi')).portfolioApi.delete(portfolio.id); router.push('/'); } catch (e:any) { alert(e?.message || 'Archive failed'); }
+                }}>Archive</button>
                 <button className="btn btn-secondary btn-sm" onClick={handleRefreshPrices} disabled={isSubmitting}>
                   {isSubmitting ? <span className="spinner" /> : "↻"} Refresh Prices
                 </button>
@@ -147,6 +157,33 @@ const PortfolioPage: NextPage = () => {
             {tab === "allocation" && <AllocationTabContent portfolio={portfolio} />}
 
             {tab === "performance" && <PerformanceTabContent />}
+
+            <div style={{marginTop:24, background:'var(--bg-surface,#fff)', border:'1px solid var(--border,#d0d7de)', borderRadius:12, padding:20}}>
+              <h3 style={{marginTop:0}}>Transactions</h3>
+              {Array.isArray((portfolio as any).transactions) && (portfolio as any).transactions.length > 0 ? (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead><tr><th>Date</th><th>Type</th><th>Symbol</th><th className="col-right">Qty</th><th className="col-right">Price</th><th>Currency</th></tr></thead>
+                    <tbody>
+                      {(portfolio as any).transactions.map((t:any) => (
+                        <tr key={t.id || `${t.symbol}-${t.date}`}>
+                          <td>{safeDate(t.date || t.createdAt)}</td>
+                          <td>{t.type || t.side || '—'}</td>
+                          <td>{t.symbol || t.ticker || '—'}</td>
+                          <td className="col-right col-mono">{t.quantity ?? '—'}</td>
+                          <td className="col-right col-mono">{t.price ?? '—'}</td>
+                          <td>{t.currency || portfolio.currency || 'USD'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="empty-state" style={{padding:'16px 0'}}>
+                  <p style={{margin:0, color:'var(--text-secondary,#57606a)'}}>No transactions recorded for this portfolio yet. Add holdings or record trades to see history here.</p>
+                </div>
+              )}
+            </div>
           </>
         )}
       </AppShell>

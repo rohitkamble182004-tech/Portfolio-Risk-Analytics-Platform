@@ -8,6 +8,8 @@ import { AppShell } from "../../components/Layout/AppShell";
 import { PortfolioSelectorBar } from "../../components/risk/var/PortfolioSelectorBar";
 import { VarControlsPanel } from "../../components/risk/var/VarControlsPanel";
 import { VarResultsPanel } from "../../components/risk/var/VarResultsPanel";
+import { AdvancedRiskPanel } from "../../components/risk/var/AdvancedRiskPanel";
+import { StressScenarioCard } from "../../components/risk/var/StressScenarioCard";
 import { varPageStyles } from "../../styles/pages/varPage.styles";
 import { BottomTabBar } from "../../constants/navigation";
 
@@ -32,6 +34,8 @@ const VaRPage: NextPage = () => {
     handleRunAnalysis,
     varData,
     cvarData,
+    advanced,
+    portfolio,
   } = useRiskMetricsPage();
 
   return (
@@ -84,6 +88,22 @@ const VaRPage: NextPage = () => {
               confidence={confidence}
             />
           </div>
+        )}
+
+        {selectedId && (
+          <>
+            <AdvancedRiskPanel
+              data={advanced.data}
+              isLoading={advanced.isLoading}
+              error={advanced.error}
+              onRun={advanced.run}
+            />
+            <StressScenarioCard
+              holdings={Array.isArray(portfolio?.holdings) ? (portfolio.holdings as any[]) : []}
+              totalValue={totalValue}
+              portfolioId={selectedId}
+            />
+          </>
         )}
       </AppShell>
 

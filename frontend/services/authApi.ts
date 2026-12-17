@@ -1,7 +1,8 @@
 // frontend/services/authApi.ts
 // Session authentication against ASP.NET Core (`/api/v1/auth`).
 
-import { apiClient, TOKEN_STORAGE_KEY } from "./apiClient";
+import { apiClient } from "./apiClient";
+const TOKEN_STORAGE_KEY = "risklens_token";
 
 export interface LoginResponse {
   userId: string;

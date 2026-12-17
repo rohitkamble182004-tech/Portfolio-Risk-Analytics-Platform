@@ -48,7 +48,7 @@ const RiskHistoryPageView: NextPage = () => {
       });
       setResult(data);
     } catch (err: any) {
-      const apiErr = err as ApiClientError;
+      const apiErr = err as ApiClientError & { correlationId?: string };
       setError(apiErr?.detail && typeof apiErr.detail === "string" ? apiErr.detail : apiErr?.message ?? "Failed to load risk history.");
       setCorrelationId(apiErr?.correlationId ?? null);
       setResult(null);
@@ -65,7 +65,7 @@ const RiskHistoryPageView: NextPage = () => {
   return (
     <>
       <Head><title>Risk History — RiskLens</title></Head>
-      <AppShell active="risk-history">
+      <AppShell active="var" headerCenter="Risk History">
         <div className="page-header">
           <div>
             <h1 className="page-header__title">Risk History</h1>

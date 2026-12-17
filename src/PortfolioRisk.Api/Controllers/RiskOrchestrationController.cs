@@ -9,6 +9,9 @@ using PortfolioRisk.Application.AsyncProcessing;
 using PortfolioRisk.Application.Authorization;
 using PortfolioRisk.Application.RiskOrchestration;
 using PortfolioRisk.Domain.Identity;
+using PortfolioRisk.RiskGrpc.V1;
+using Microsoft.EntityFrameworkCore;
+using PortfolioRisk.Infrastructure.Persistence;
 
 namespace PortfolioRisk.Api.Controllers;
 
@@ -16,7 +19,7 @@ namespace PortfolioRisk.Api.Controllers;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/risk")]
 [Authorize]
-public sealed class RiskController(RiskApplicationService service) : ControllerBase
+public sealed class RiskController(RiskApplicationService service, PortfolioRisk.RiskGrpc.RiskEngineGrpcClient advancedClient, PortfolioRisk.Infrastructure.Persistence.PortfolioRiskDbContext db) : ControllerBase
 {
     [HttpPost("metrics")]
     [Authorize(Policy = PermissionConstants.RiskCalculate)]
@@ -31,6 +34,29 @@ public sealed class RiskController(RiskApplicationService service) : ControllerB
     public IActionResult Methods()
     {
         try { return Ok(service.ListMethods()); }
+        catch (Exception exception) { return RiskProblemMapping.Map(HttpContext, exception); }
+    }
+
+    /// <summary>M4 additive passthrough: maps request/response only; no risk math in .NET.</summary>
+    [HttpPost("advanced")]
+    [Authorize(Policy = PermissionConstants.RiskCalculate)]
+    public async Task<IActionResult> Advanced([FromBody] JsonElement body, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var request = RiskRequestJson.ParseAdvancedRiskRequest(body, RequestContext());
+            await RiskRequestJson.EnrichAdvancedRiskRequestFromStoredPricesAsync(request, db, cancellationToken);
+            var response = await advancedClient.CalculateAdvancedRiskAsync(request, cancellationToken);
+            return Ok(RiskRequestJson.ToAdvancedRiskResponse(response));
+        }
+        catch (Grpc.Core.RpcException rpc) when (rpc.StatusCode == Grpc.Core.StatusCode.InvalidArgument)
+        {
+            return Problem(title: "Invalid risk request", detail: rpc.Status.Detail, statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (Grpc.Core.RpcException rpc) when (rpc.StatusCode == Grpc.Core.StatusCode.FailedPrecondition)
+        {
+            return Problem(title: "Insufficient data", detail: rpc.Status.Detail, statusCode: StatusCodes.Status422UnprocessableEntity);
+        }
         catch (Exception exception) { return RiskProblemMapping.Map(HttpContext, exception); }
     }
 
@@ -122,6 +148,94 @@ public static class RiskRequestJson
             ReadDecimal(body, 0.95m, "confidence_level", "confidenceLevel"),
             ReadNullableInt(body, "random_seed", "randomSeed"),
             ReadGuid(body, "portfolio_id", "portfolioId"));
+    }
+
+    public static AdvancedRiskRequest ParseAdvancedRiskRequest(JsonElement body, RiskRequestContext context)
+    {
+        RequireObject(body);
+        var request = new AdvancedRiskRequest
+        {
+            RequestId = Guid.NewGuid().ToString("N"),
+            CorrelationId = context.CorrelationId ?? Guid.NewGuid().ToString("N"),
+            PortfolioId = ReadGuid(body, "portfolio_id", "portfolioId")?.ToString() ?? string.Empty,
+            Window = ReadOptionalString(body, "window") ?? "MAX",
+            Frequency = ReadOptionalString(body, "frequency") ?? "daily",
+            Confidence = (double)ReadDecimal(body, 0.95m, "confidence", "confidenceLevel"),
+            Benchmark = ReadOptionalString(body, "benchmark") ?? string.Empty,
+            BaseCurrency = ReadOptionalString(body, "base_currency") ?? ReadOptionalString(body, "baseCurrency") ?? "USD",
+            RiskFreeRate = (double)ReadDecimal(body, 0m, "risk_free_rate", "riskFreeRate"),
+            HorizonDays = ReadInt(body, 1, "horizon_days", "horizonDays", "time_horizon", "timeHorizon"),
+            MissingDataPolicy = ReadOptionalString(body, "missing_data_policy") ?? "REJECT",
+            MonteCarloPaths = ReadInt(body, 10000, "monte_carlo_paths", "monteCarloPaths", "num_simulations", "numSimulations"),
+            DataSource = ReadOptionalString(body, "data_source") ?? "unspecified",
+            Methodology = ReadOptionalString(body, "methodology") ?? "m4-quant-v1",
+        };
+        var seed = ReadNullableInt(body, "monte_carlo_seed", "monteCarloSeed", "random_seed", "randomSeed");
+        if (seed.HasValue) request.MonteCarloSeed = seed.Value;
+        if (TryGetProperty(body, "instruments", out var instruments) && instruments.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in instruments.EnumerateArray())
+            {
+                RequireObject(item);
+                var inst = new AdvancedInstrument
+                {
+                    Symbol = ReadOptionalString(item, "symbol") ?? string.Empty,
+                    Currency = ReadOptionalString(item, "currency") ?? request.BaseCurrency,
+                    AssetClass = ReadOptionalString(item, "asset_class") ?? ReadOptionalString(item, "assetClass") ?? "EQUITY",
+                    Frequency = ReadOptionalString(item, "frequency") ?? request.Frequency,
+                    AdjustmentType = ReadOptionalString(item, "adjustment_type") ?? "NONE",
+                };
+                if (TryGetProperty(item, "prices", out var prices)) inst.Prices.AddRange(ReadDoubleList(prices, "prices"));
+                if (TryGetProperty(item, "timestamps", out var ts)) inst.Timestamps.AddRange(ReadStringList(ts, "timestamps"));
+                if (TryGetProperty(item, "fx_to_base", out var fx)) inst.FxToBase.AddRange(ReadDoubleList(fx, "fx_to_base"));
+                request.Instruments.Add(inst);
+            }
+        }
+        return request;
+    }
+
+    public static object ToAdvancedRiskResponse(AdvancedRiskResponse response) => new
+    {
+        metrics = response.Metrics.Select(m => new
+        {
+            name = m.Name,
+            value = m.HasValue ? (double?)m.Value : null,
+            method = m.Method,
+            unit = m.Unit,
+            inputsHash = m.InputsHash,
+            dataWindowStart = m.DataWindowStart,
+            dataWindowEnd = m.DataWindowEnd,
+            frequency = m.Frequency,
+            confidence = m.HasConfidence ? (double?)m.Confidence : null,
+            currency = m.Currency,
+            annualization = m.Annualization,
+            dataSource = m.DataSource,
+            status = m.Status,
+            reason = m.Reason,
+            assetClass = m.AssetClass,
+            symbol = m.Symbol,
+        }),
+        methodology = response.Methodology,
+        dataWindowStart = response.DataWindowStart,
+        dataWindowEnd = response.DataWindowEnd,
+        source = response.Source,
+        warnings = response.Warnings.ToArray(),
+        errors = response.Errors.ToArray(),
+        correlationId = response.CorrelationId,
+        requestId = response.RequestId,
+    };
+
+    private static List<double> ReadDoubleList(JsonElement element, string name)
+    {
+        if (element.ValueKind != JsonValueKind.Array) throw new RiskValidationException($"{name} must be an array.");
+        var result = new List<double>();
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetDouble(out var value) || !double.IsFinite(value))
+                throw new RiskValidationException($"{name} items must be finite numbers.");
+            result.Add(value);
+        }
+        return result;
     }
 
     private static JsonElement Required(JsonElement element, string name)
@@ -225,6 +339,34 @@ public static class RiskRequestJson
         catch (OverflowException) { return false; }
     }
 
+
+    public static async Task EnrichAdvancedRiskRequestFromStoredPricesAsync(
+        AdvancedRiskRequest request,
+        PortfolioRiskDbContext db,
+        CancellationToken cancellationToken)
+    {
+        // No math: only loads stored daily prices to populate missing series.
+        foreach (var instrument in request.Instruments)
+        {
+            if (instrument.Prices.Count > 0 || string.IsNullOrWhiteSpace(instrument.Symbol))
+                continue;
+
+            var rows = await db.DailyPrices
+                .AsNoTracking()
+                .Where(p => p.Ticker == instrument.Symbol)
+                .OrderBy(p => p.Date)
+                .Select(p => new { p.Date, p.Close })
+                .ToListAsync(cancellationToken);
+
+            if (rows.Count == 0)
+                continue;
+
+            instrument.Prices.AddRange(rows.Select(r => (double)r.Close));
+            instrument.Timestamps.AddRange(rows.Select(r => r.Date.ToString("yyyy-MM-dd")));
+            if (string.IsNullOrWhiteSpace(instrument.Currency))
+                instrument.Currency = request.BaseCurrency;
+        }
+    }
     private static int? ReadNullableInt(JsonElement element, params string[] names)
     {
         var name = names[0];
