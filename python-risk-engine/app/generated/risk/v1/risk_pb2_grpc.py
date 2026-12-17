@@ -66,6 +66,11 @@ class RiskEngineServiceStub:
                 request_serializer=risk_dot_v1_dot_risk__pb2.EngineHealthRequest.SerializeToString,
                 response_deserializer=risk_dot_v1_dot_risk__pb2.EngineHealthResponse.FromString,
                 _registered_method=True)
+        self.CalculateAdvancedRisk = channel.unary_unary(
+                '/risk.v1.RiskEngineService/CalculateAdvancedRisk',
+                request_serializer=risk_dot_v1_dot_risk__pb2.AdvancedRiskRequest.SerializeToString,
+                response_deserializer=risk_dot_v1_dot_risk__pb2.AdvancedRiskResponse.FromString,
+                _registered_method=True)
 
 
 class RiskEngineServiceServicer:
@@ -109,6 +114,13 @@ class RiskEngineServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def CalculateAdvancedRisk(self, request, context):
+        """M4 additive RPC: advanced, traceable risk metrics. Backward-compatible.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_RiskEngineServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -141,6 +153,11 @@ def add_RiskEngineServiceServicer_to_server(servicer, server):
                     servicer.CheckEngineHealth,
                     request_deserializer=risk_dot_v1_dot_risk__pb2.EngineHealthRequest.FromString,
                     response_serializer=risk_dot_v1_dot_risk__pb2.EngineHealthResponse.SerializeToString,
+            ),
+            'CalculateAdvancedRisk': grpc.unary_unary_rpc_method_handler(
+                    servicer.CalculateAdvancedRisk,
+                    request_deserializer=risk_dot_v1_dot_risk__pb2.AdvancedRiskRequest.FromString,
+                    response_serializer=risk_dot_v1_dot_risk__pb2.AdvancedRiskResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -307,6 +324,33 @@ class RiskEngineService:
             '/risk.v1.RiskEngineService/CheckEngineHealth',
             risk_dot_v1_dot_risk__pb2.EngineHealthRequest.SerializeToString,
             risk_dot_v1_dot_risk__pb2.EngineHealthResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CalculateAdvancedRisk(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/risk.v1.RiskEngineService/CalculateAdvancedRisk',
+            risk_dot_v1_dot_risk__pb2.AdvancedRiskRequest.SerializeToString,
+            risk_dot_v1_dot_risk__pb2.AdvancedRiskResponse.FromString,
             options,
             channel_credentials,
             insecure,

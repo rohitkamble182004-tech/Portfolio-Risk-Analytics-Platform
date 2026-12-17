@@ -73,6 +73,18 @@ public sealed class RiskEngineGrpcClient : IRiskEngineClient
         return await _client.RunMonteCarloAsync(request, callOptions);
     }
 
+    /// <summary>M4 additive call: advanced traceable risk metrics. No risk math in .NET.</summary>
+    public async Task<AdvancedRiskResponse> CalculateAdvancedRiskAsync(AdvancedRiskRequest request, CancellationToken cancellationToken = default)
+    {
+        var correlationId = string.IsNullOrWhiteSpace(request.CorrelationId) ? Guid.NewGuid().ToString("N") : request.CorrelationId;
+        var requestId = string.IsNullOrWhiteSpace(request.RequestId) ? Guid.NewGuid().ToString("N") : request.RequestId;
+        var callOptions = new CallOptions(
+            headers: CreateMetadata(correlationId, requestId),
+            deadline: DateTime.UtcNow.AddSeconds(_options.DefaultDeadlineSeconds),
+            cancellationToken: cancellationToken);
+        return await _client.CalculateAdvancedRiskAsync(request, callOptions);
+    }
+
     private static Metadata CreateMetadata(string correlationId, string requestId)
     {
         var metadata = new Metadata

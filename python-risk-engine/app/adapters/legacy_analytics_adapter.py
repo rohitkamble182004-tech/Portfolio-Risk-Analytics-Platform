@@ -451,3 +451,101 @@ __all__ = [
     "calculate_covariance",
     "calculate_drawdown",
 ]
+
+# ----------------------------- M4 advanced risk --------------------------------
+
+def _detail_map_to_dict(detail_map) -> dict:
+    try:
+        return {str(k): str(v) for k, v in detail_map.items()}
+    except Exception:
+        return {}
+
+
+def calculate_advanced_risk(request) -> risk_pb2.AdvancedRiskResponse:
+    """M4 authoritative advanced risk calculation. No legacy formula reuse here."""
+    from app.quant.engine import calculate_advanced_risk as _calc
+    from app.quant.errors import InsufficientDataError as _Insufficient, QuantValidationError as _Invalid
+    from app.quant.models import InstrumentInput, RiskRequestInput
+
+    if not request.portfolio_id:
+        raise ValidationError("portfolio_id is required")
+    if not request.base_currency:
+        raise ValidationError("base_currency is required")
+    if not request.instruments:
+        raise ValidationError("instruments is required")
+    if request.confidence <= 0 or request.confidence >= 1:
+        raise ValidationError("confidence must be in (0,1)")
+    if request.horizon_days < 0:
+        raise ValidationError("horizon_days must be >= 0")
+
+    instruments = []
+    for inst in request.instruments:
+        instruments.append(InstrumentInput(
+            symbol=inst.symbol,
+            currency=inst.currency or request.base_currency,
+            timestamps=tuple(inst.timestamps),
+            prices=tuple(float(p) for p in inst.prices),
+            asset_class=inst.asset_class or "EQUITY",
+            frequency=inst.frequency or (request.frequency or "daily"),
+            adjustment_type=inst.adjustment_type or "NONE",
+            fx_to_base=tuple(float(x) for x in inst.fx_to_base),
+            detail=_detail_map_to_dict(inst.detail),
+        ))
+
+    seed = request.monte_carlo_seed if request.HasField("monte_carlo_seed") else 42
+    req = RiskRequestInput(
+        portfolio_id=request.portfolio_id,
+        instruments=tuple(instruments),
+        base_currency=request.base_currency,
+        window=request.window or "MAX",
+        frequency=request.frequency or "daily",
+        confidence=float(request.confidence or 0.95),
+        horizon_days=int(request.horizon_days or 1),
+        benchmark=request.benchmark or "",
+        risk_free_rate=float(request.risk_free_rate),
+        missing_data_policy=request.missing_data_policy or "REJECT",
+        monte_carlo_seed=seed,
+        monte_carlo_paths=int(request.monte_carlo_paths or 10000),
+        source=request.data_source or "unspecified",
+        methodology=request.methodology or "m4-quant-v1",
+    )
+
+    try:
+        result = _calc(req)
+    except _Invalid as exc:
+        raise ValidationError(str(exc)) from exc
+    except _Insufficient as exc:
+        raise InsufficientDataError(str(exc)) from exc
+
+    response = risk_pb2.AdvancedRiskResponse(
+        methodology=result.methodology,
+        data_window_start=result.data_window[0],
+        data_window_end=result.data_window[1],
+        source=result.source,
+        correlation_id=request.correlation_id,
+        request_id=request.request_id,
+    )
+    response.warnings.extend(result.warnings)
+    for m in result.metrics:
+        mv = risk_pb2.AdvancedMetricValue(
+            name=m.name,
+            method=m.method,
+            unit=m.unit,
+            inputs_hash=m.inputs_hash,
+            data_window_start=m.data_window[0],
+            data_window_end=m.data_window[1],
+            frequency=m.frequency,
+            currency=m.currency,
+            annualization=m.annualization,
+            data_source=m.data_source,
+            status=m.status,
+            reason=m.reason,
+            asset_class=m.asset_class,
+            symbol=m.symbol,
+        )
+        if m.value is not None and math.isfinite(float(m.value)):
+            mv.value = float(m.value)
+        if m.confidence is not None:
+            mv.confidence = float(m.confidence)
+        response.metrics.append(mv)
+    return response

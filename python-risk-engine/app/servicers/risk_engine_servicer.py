@@ -14,6 +14,7 @@ from scipy.stats import norm
 from app._legacy_bootstrap import register_legacy_analytics
 from app.adapters.legacy_analytics_adapter import (
     ENGINE_VERSION,
+    calculate_advanced_risk,
     calculate_covariance,
     calculate_drawdown,
     calculate_risk,
@@ -115,6 +116,9 @@ class RiskEngineServicer(risk_pb2_grpc.RiskEngineServiceServicer):
 
     async def CalculateDrawdown(self, request, context):
         return await self._invoke(request, context, "CalculateDrawdown", lambda: calculate_drawdown(request))
+
+    async def CalculateAdvancedRisk(self, request, context):
+        return await self._invoke(request, context, "CalculateAdvancedRisk", lambda: calculate_advanced_risk(request))
 
     async def CheckEngineHealth(self, request, context):
         correlation_id = request.correlation_id or _invocation_metadata(context).get("x-correlation-id", "")

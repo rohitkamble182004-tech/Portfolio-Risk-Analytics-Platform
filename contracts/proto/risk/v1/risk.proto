@@ -13,6 +13,9 @@ service RiskEngineService {
   rpc CalculateCovariance(CalculateCovarianceRequest) returns (CalculateCovarianceResponse);
   rpc CalculateDrawdown(CalculateDrawdownRequest) returns (CalculateDrawdownResponse);
   rpc CheckEngineHealth(EngineHealthRequest) returns (EngineHealthResponse);
+
+  // M4 additive RPC: advanced, traceable risk metrics. Backward-compatible.
+  rpc CalculateAdvancedRisk(AdvancedRiskRequest) returns (AdvancedRiskResponse);
 }
 
 message RiskInputBase {
@@ -192,4 +195,67 @@ message EngineHealthResponse {
   bool legacy_analytics_available = 5;
   string correlation_id = 6;
   repeated string warnings = 7;
+}
+
+message AdvancedInstrument {
+  string symbol = 1;
+  string currency = 2;
+  repeated double prices = 3;     // oldest to newest, original currency
+  repeated string timestamps = 4; // ISO-8601 asOf, aligned to prices
+  string asset_class = 5;         // EQUITY|ETF|BOND|CRYPTO|FOREX|COMMODITY|REIT|FUND
+  string frequency = 6;           // daily (default), weekly, monthly
+  string adjustment_type = 7;     // NONE|SPLIT|DIVIDEND|TOTAL_RETURN
+  repeated double fx_to_base = 8; // base-currency units per 1 quoted-currency unit, aligned
+  map<string, string> detail = 9; // asset-class detail fields; missing => unavailable
+}
+
+message AdvancedRiskRequest {
+  string request_id = 1;
+  string correlation_id = 2;
+  string organization_id = 3; // tracing context only
+  string portfolio_id = 4;
+  string window = 5;            // informational label, e.g. 1Y
+  string frequency = 6;         // daily default
+  double confidence = 7;        // e.g. 0.95
+  string benchmark = 8;         // symbol present in instruments
+  string base_currency = 9;
+  repeated AdvancedInstrument instruments = 10;
+  double risk_free_rate = 11;   // annualized
+  int32 horizon_days = 12;      // VaR/CVaR horizon
+  string missing_data_policy = 13; // REJECT|DROP|FORWARD_FILL
+  optional int32 monte_carlo_seed = 14;
+  int32 monte_carlo_paths = 15;
+  string data_source = 16;
+  string methodology = 17;
+}
+
+message AdvancedMetricValue {
+  string name = 1;
+  optional double value = 2;    // absent when status=unavailable
+  string method = 3;
+  string unit = 4;
+  string inputs_hash = 5;
+  string data_window_start = 6;
+  string data_window_end = 7;
+  string frequency = 8;
+  optional double confidence = 9;
+  string currency = 10;
+  string annualization = 11;
+  string data_source = 12;
+  string status = 13;           // ok | unavailable
+  string reason = 14;
+  string asset_class = 15;
+  string symbol = 16;
+}
+
+message AdvancedRiskResponse {
+  repeated AdvancedMetricValue metrics = 1;
+  string methodology = 2;
+  string data_window_start = 3;
+  string data_window_end = 4;
+  string source = 5;
+  repeated string warnings = 6;
+  repeated string errors = 7;
+  string correlation_id = 8;
+  string request_id = 9;
 }
