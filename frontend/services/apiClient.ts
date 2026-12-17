@@ -114,6 +114,13 @@ function buildClient(): AxiosInstance {
       const status = err.response?.status ?? 0;
       const data = err.response?.data as any;
 
+      if (status === 401 && typeof window !== "undefined") {
+        localStorage.removeItem("risklens_token");
+        if (!window.location.pathname.includes("/login")) {
+          window.location.href = "/login";
+        }
+      }
+
       const apiError: ApiClientError = new ApiClientError({
         status,
         message:
