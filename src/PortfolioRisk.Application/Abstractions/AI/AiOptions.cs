@@ -1,0 +1,34 @@
+namespace PortfolioRisk.Application.Abstractions.AI;
+
+public sealed class AiOptions
+{
+    public const string SectionName = "Ai";
+    public GeminiOptions Gemini { get; set; } = new();
+    public GroqOptions Groq { get; set; } = new();
+    public AiGuardOptions Guards { get; set; } = new();
+}
+
+public sealed class GeminiOptions
+{
+    public string ApiKey { get; set; } = string.Empty;
+    public string Model { get; set; } = "gemini-2.5-flash";
+    public bool FreeTier { get; set; } = true;
+    public string BaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta";
+}
+
+public sealed class GroqOptions
+{
+    public string ApiKey { get; set; } = string.Empty;
+    public string Model { get; set; } = "llama-3.3-70b-versatile";
+    public bool FreeTier { get; set; } = true;
+    public string BaseUrl { get; set; } = "https://api.groq.com/openai/v1";
+}
+
+public sealed class AiGuardOptions
+{
+    public int MaxOutputTokens { get; set; } = 512;
+    public int PerUserPerMinute { get; set; } = 10;
+    public int DailyTokenQuotaPerUser { get; set; } = 20000;
+    public int TimeoutSeconds { get; set; } = 20;
+    public int MaxRetries { get; set; } = 2;
+}

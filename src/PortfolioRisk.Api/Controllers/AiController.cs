@@ -1,0 +1,69 @@
+using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using PortfolioRisk.Api.Extensions;
+using PortfolioRisk.Application.Abstractions;
+using PortfolioRisk.Application.Abstractions.AI;
+using PortfolioRisk.Application.Authorization;
+
+namespace PortfolioRisk.Api.Controllers;
+
+[ApiController]
+[ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/ai")]
+[Authorize]
+public sealed class AiController(IAiAskService aiAskService, ICurrentUser currentUser) : ControllerBase
+{
+    public sealed record AskRequest(string Question, Guid PortfolioId, string? DataScope);
+
+    [HttpPost("ask")]
+    [Authorize(Policy = PermissionConstants.RiskCalculate)]
+    public async Task<IActionResult> Ask([FromBody] AskRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null || currentUser.OrganizationId is null)
+                return ProblemResults.Problem(HttpContext, StatusCodes.Status401Unauthorized, "unauthorized", "Unauthorized", "Authenticated user context is missing.");
+
+            var result = await aiAskService.AskAsync(
+                currentUser.UserId.Value.ToString(),
+                currentUser.OrganizationId.Value.ToString(),
+                new AiAskRequest(request.Question, request.PortfolioId, request.DataScope ?? "real"),
+                cancellationToken);
+
+            return Ok(new
+            {
+                answer = result.Answer,
+                provider = result.Provider,
+                model = result.Model,
+                toolResultsUsed = new[]
+                {
+                    new { name = result.ToolName, output = System.Text.Json.JsonSerializer.Deserialize<object>(result.ToolResultJson) }
+                },
+                fallbackUsed = result.FallbackUsed,
+                fallbackReason = result.FallbackReason
+            });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ProblemResults.Problem(HttpContext, StatusCodes.Status403Forbidden, "forbidden", "Forbidden", ex.Message);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return ProblemResults.Problem(HttpContext, StatusCodes.Status404NotFound, "not_found", "Not found", ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("FreeTier", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("quota", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("rate limit", StringComparison.OrdinalIgnoreCase))
+        {
+            return ProblemResults.Problem(HttpContext, StatusCodes.Status400BadRequest, "ai_guard_blocked", "AI request blocked", ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("grounding", StringComparison.OrdinalIgnoreCase))
+        {
+            return ProblemResults.Problem(HttpContext, StatusCodes.Status502BadGateway, "ai_grounding_violation", "AI response rejected", ex.Message);
+        }
+        catch (Exception)
+        {
+            // AI failure must not block portfolio/risk features; return explicit failure.
+            return ProblemResults.Problem(HttpContext, StatusCodes.Status502BadGateway, "ai_provider_failure", "AI request failed", "The AI provider could not complete the request. Portfolio and risk features remain available.");
+        }
+    }
+}
