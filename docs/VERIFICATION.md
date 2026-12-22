@@ -1,0 +1,41 @@
+# Live wiring verification
+
+Repeatable scripts that boot the local stack and prove the live wires end to end (no risk math, no AI logic changes; free-tier guard stays ON).
+
+## Prerequisites
+- Docker running (`docker ps` must succeed). Postgres container reachable (default: `127.0.0.1:15432`, db `portfolio_risk_m8verify`, user `portfolio_risk`).
+- Python environment with `python-risk-engine` deps installed (`python -m app.grpc_server` works).
+- .NET SDK; API built (`dotnet build src/PortfolioRisk.sln`).
+- No secrets in config: pass credentials/keys as parameters or env vars for the run only.
+
+## PowerShell (Windows)
+```powershell
+# required: -DbUser -DbPassword
+# optional: -DbHost (127.0.0.1) -DbPort (15432) -DbName (portfolio_risk_m8verify)
+#           -JwtKey -GeminiKey -FinnhubKey -ApiPort (5280) -PyDir -ApiDir -PortfolioId
+.\scripts\verify-wiring.ps1 -DbUser 'portfolio_risk' -DbPassword '<container-pwd>' -DbName 'portfolio_risk_m8verify'
+```
+
+## Bash (macOS/Linux)
+```bash
+./scripts/verify-wiring.sh --db-user portfolio_risk --db-password '<container-pwd>' --db-name portfolio_risk_m8verify
+# optional: --db-host --db-port --jwt-key --gemini-key --finnhub-key --api-port --py-dir --api-dir --portfolio-id
+```
+
+## What each block proves
+- **B0 docker**: Docker daemon reachable (prerequisite).
+- **B1 python**: Python gRPC risk engine starts and emits `risk_engine_started`.
+- **B2/B3 api-start**: .NET API starts with env-only config (DB/JWT/optional AI keys), reports `Now listening on`, and `GET /health/live` returns 200 (catches DI/startup regressions).
+- **B4 auth/portfolio**: DB-backed auth works (register/login returns JWT); a portfolio is selected/created.
+- **B5 risk-advanced**: `POST /api/v1/risk/advanced` (confidence number) returns 200 with metrics including `var_historical_95` from the Python engine (real gRPC wire).
+- **B6 ai-ask**: `POST /api/v1/ai/ask` (dataScope=`synthetic`). `200` = grounded AI response (PASS). `502` = provider unavailable/misconfigured => **UNVERIFIED** (not PASS). `400 ai_guard_blocked` = free-tier guard active => **UNVERIFIED** (guard working, not PASS).
+- **B7 ai-report**: `POST /api/v1/ai/report` (dataScope=`synthetic`, pdf) returns 200 with a `%PDF` payload > 100 bytes (server-side grounded report).
+- **B8 finnhub**: `GET /quote?symbol=AAPL` with key; PASS only on numeric price. `401/403` or missing key => **UNVERIFIED**.
+- **B9 cleanup**: stops processes started by the script.
+- **B10 summary**: PASS/FAIL/UNVERIFIED table; exits non-zero on any FAIL (UNVERIFIED does not fail the run).
+
+## Notes
+- The script never prints secrets (DB password / API keys / JWT).
+- `FAIL` = broken wire/defect. `UNVERIFIED` = missing credential or external env limitation; not reported as PASS.
+- Default DB name is `portfolio_risk_m8verify` (a clean migrated verification DB). Use `-DbName`/`--db-name` to target another DB.
+- Free-tier guard remains ON; AI/report live checks use `dataScope="synthetic"`.

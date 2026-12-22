@@ -99,8 +99,12 @@ public sealed class M6AiInfrastructureTests
         var router = Substitute.For<IAIProviderRouter>();
         var tool = Substitute.For<IPortfolioSummaryTool>();
         tool.Name.Returns("GetPortfolioSummary");
+        var riskTool = Substitute.For<IRiskMetricsTool>(); riskTool.Name.Returns("GetRiskMetrics");
+        var fundamentals = Substitute.For<ICompanyFundamentalsTool>(); fundamentals.Name.Returns("GetCompanyFundamentals");
+        var explain = Substitute.For<IExplainMetricTool>(); explain.Name.Returns("ExplainMetric");
+        var agentRouter = new AgentRouter(new IAgent[] { new PortfolioIntelligenceAgent(tool, riskTool), new RiskIntelligenceAgent(riskTool, explain), new EquityResearchAgent(fundamentals), new NotEnabledAgent("market_analyst"), new NotEnabledAgent("report_generator") });
         var usage = new InMemoryAiUsageTracker(options);
-        var svc = new AiAskService(router, tool, usage, options, NullLogger<AiAskService>.Instance);
+        var svc = new AiAskService(router, agentRouter, usage, options, NullLogger<AiAskService>.Instance);
 
         var act = () => svc.AskAsync("user-1", "org-1", new AiAskRequest("what are my biggest risks?", Guid.NewGuid(), "real"));
 
@@ -141,6 +145,12 @@ public sealed class M6AiInfrastructureTests
         tool.Name.Returns("GetPortfolioSummary");
         tool.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<(string, object)>((toolJson, new { ok = true })));
+        var riskTool = Substitute.For<IRiskMetricsTool>(); riskTool.Name.Returns("GetRiskMetrics");
+        riskTool.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<(string, object)>(( "{\"tool\":\"GetRiskMetrics\",\"status\":\"unavailable\",\"unavailableReason\":\"No completed risk calculation found for this portfolio.\"}", new { } )));
+        var fundamentals = Substitute.For<ICompanyFundamentalsTool>(); fundamentals.Name.Returns("GetCompanyFundamentals");
+        var explain = Substitute.For<IExplainMetricTool>(); explain.Name.Returns("ExplainMetric");
+        var agentRouter = new AgentRouter(new IAgent[] { new PortfolioIntelligenceAgent(tool, riskTool), new RiskIntelligenceAgent(riskTool, explain), new EquityResearchAgent(fundamentals), new NotEnabledAgent("market_analyst"), new NotEnabledAgent("report_generator") });
         var usage = new InMemoryAiUsageTracker(options);
 
         var gemini = FakeProvider("gemini", (req, _) =>
@@ -151,7 +161,7 @@ public sealed class M6AiInfrastructureTests
         });
         var groq = FakeProvider("groq", (_, _) => throw new Exception("should not be called"));
         var router = new AiProviderRouter(new[] { gemini, groq }, new DefaultFallbackPolicy(), NullLogger<AiProviderRouter>.Instance);
-        var svc = new AiAskService(router, tool, usage, options, NullLogger<AiAskService>.Instance);
+        var svc = new AiAskService(router, agentRouter, usage, options, NullLogger<AiAskService>.Instance);
 
         var result = await svc.AskAsync("user-1", "org-1", new AiAskRequest("what are my biggest risks?", Guid.NewGuid(), "synthetic"));
 

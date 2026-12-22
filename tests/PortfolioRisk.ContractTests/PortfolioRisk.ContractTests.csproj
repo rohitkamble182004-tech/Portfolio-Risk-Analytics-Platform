@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/PortfolioRisk.RiskGrpc/PortfolioRisk.RiskGrpc.csproj" />
     <ProjectReference Include="../../src/PortfolioRisk.Infrastructure/PortfolioRisk.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/PortfolioRisk.Api/PortfolioRisk.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -9,5 +10,6 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
 </Project>

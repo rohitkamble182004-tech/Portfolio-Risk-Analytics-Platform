@@ -14,17 +14,6 @@ public sealed class AiAskService : IAiAskService
     private readonly AiOptions _options;
     private readonly ILogger<AiAskService> _logger;
 
-    public AiAskService(IAIProviderRouter router, IPortfolioSummaryTool tool, IAiUsageTracker usage, IOptions<AiOptions> options, ILogger<AiAskService> logger)
-        : this(router, new AgentRouter(new IAgent[]
-        {
-            new PortfolioIntelligenceAgent(tool, new UnavailableRiskMetricsTool()),
-            new RiskIntelligenceAgent(new UnavailableRiskMetricsTool(), new ExplainMetricTool()),
-            new EquityResearchAgent(new UnavailableCompanyFundamentalsTool()),
-            new NotEnabledAgent("market_analyst"),
-            new NotEnabledAgent("report_generator"),
-        }), usage, options, logger)
-    { }
-
     public AiAskService(IAIProviderRouter router, IAgentRouter agentRouter, IAiUsageTracker usage, IOptions<AiOptions> options, ILogger<AiAskService> logger)
     {
         _router = router;

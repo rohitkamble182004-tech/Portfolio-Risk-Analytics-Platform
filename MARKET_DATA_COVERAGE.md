@@ -11,9 +11,10 @@
 
 ## Finnhub verification
 
-- `FINNHUB_API_KEY`: **not present** in environment/config at M8 implementation time.
-- Real candle 200 verification: **NOT PERFORMED** (no key).
-- Result: quotes/history remain on yfinance beta fallback. Finnhub must not be described as active/verified.
+- `FINNHUB_API_KEY`: env var name is present in shell but value was empty/unusable at verification time.
+- Quote check (AAPL, literal token): `HTTP_STATUS=401`, body `{"error":"Please use an API key."}` (2026-12-22 verification run).
+- Candle check: **NOT PERFORMED** (quote/key validation failed; no usable key).
+- Result: **UNVERIFIED**. Quotes/history remain on yfinance beta fallback. Finnhub must not be described as active/verified.
 
 ### To verify Finnhub (when key is available)
 1. Set `FINNHUB_API_KEY` (env only; never commit).
