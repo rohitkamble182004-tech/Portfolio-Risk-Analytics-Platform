@@ -23,6 +23,12 @@ public static class AiServiceExtensions
             client.BaseAddress = new Uri(o.Groq.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(o.Guards.TimeoutSeconds);
         });
+        services.AddHttpClient("ai-news", (sp, client) =>
+        {
+            var o = sp.GetRequiredService<IOptions<AiOptions>>().Value;
+            client.BaseAddress = new Uri(string.IsNullOrWhiteSpace(o.News.BaseUrl) ? "https://finnhub.io/api/v1" : o.News.BaseUrl);
+            client.Timeout = TimeSpan.FromSeconds(o.Guards.TimeoutSeconds);
+        });
 
         services.AddSingleton<IModelCapabilityRegistry, ConfigModelCapabilityRegistry>();
         services.AddSingleton<IFallbackPolicy, DefaultFallbackPolicy>();
@@ -39,14 +45,16 @@ public static class AiServiceExtensions
         services.AddScoped<IRiskMetricsTool, GetRiskMetricsTool>();
         services.AddScoped<ICompanyFundamentalsTool, GetCompanyFundamentalsTool>();
         services.AddScoped<IExplainMetricTool, ExplainMetricTool>();
+        services.AddScoped<INewsTool, GetRecentNewsTool>();
 
         services.AddScoped<IAgent, PortfolioIntelligenceAgent>();
         services.AddScoped<IAgent, RiskIntelligenceAgent>();
         services.AddScoped<IAgent, EquityResearchAgent>();
-        services.AddScoped<IAgent>(_ => new NotEnabledAgent("market_analyst"));
-        services.AddScoped<IAgent>(_ => new NotEnabledAgent("report_generator"));
+        services.AddScoped<IAgent, MarketAnalystAgent>();
+        services.AddScoped<IAgent, ReportGeneratorAgent>();
         services.AddScoped<IAgentRouter, AgentRouter>();
         services.AddScoped<IAiAskService, AiAskService>();
+        services.AddScoped<IReportGenerationService, ReportGenerationService>();
 
         // Startup model verification (best-effort): resolve configured Gemini model.
         services.AddHostedService<AiStartupVerificationService>();

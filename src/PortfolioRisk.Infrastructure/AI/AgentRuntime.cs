@@ -17,6 +17,12 @@ public sealed class AgentRouter : IAgentRouter
     {
         var q = (question ?? string.Empty).ToLowerInvariant();
 
+        if (ContainsAny(q, "news", "headline", "latest on", "filing", "market update"))
+            return Find("market_analyst");
+
+        if (ContainsAny(q, "generate report", "risk report", "portfolio report", "export report", "download report"))
+            return Find("report_generator");
+
         if (ContainsAny(q, "tell me about", "company", "fundamental", "earnings", "balance sheet", "income statement", "valuation") || LooksLikeSymbolQuestion(q))
             return Find("equity_research");
 
@@ -124,6 +130,41 @@ public sealed class EquityResearchAgent : IAgent
         if (upper is not null) return upper.ToUpperInvariant();
         var last = tokens.LastOrDefault(t => t.Length is >= 1 and <= 10 && t.All(char.IsLetter));
         return (last ?? "UNKNOWN").ToUpperInvariant();
+    }
+}
+
+public sealed class MarketAnalystAgent : IAgent
+{
+    private readonly INewsTool _news;
+    public MarketAnalystAgent(INewsTool news) { _news = news; }
+    public string Name => "market_analyst";
+    public IReadOnlyList<string> RequiredTools => [_news.Name];
+    public string SystemPrompt => "You are the Market Analyst agent. Answer using ONLY the provided tool JSON. Cite source and published date for every claim. If status is unavailable or headlines are empty, say 'no recent news available' and include the reason. No price predictions. No buy/sell advice. Do not fabricate headlines or dates.";
+    public AiTaskKind ClassifyTask(string question) => AiTaskKind.Light;
+    public async Task<AgentAnswer> PrepareAsync(AgentContext context, CancellationToken cancellationToken = default)
+    {
+        var symbol = EquityResearchAgent.InferSymbol(context.Question);
+        var (json, _) = await _news.ExecuteAsync(symbol, cancellationToken);
+        return new AgentAnswer(Name, string.Empty, [new AgentToolResult(_news.Name, json)], ClassifyTask(context.Question));
+    }
+}
+
+public sealed class ReportGeneratorAgent : IAgent
+{
+    private readonly IPortfolioSummaryTool _summary;
+    private readonly IRiskMetricsTool _risk;
+    public ReportGeneratorAgent(IPortfolioSummaryTool summary, IRiskMetricsTool risk) { _summary = summary; _risk = risk; }
+    public string Name => "report_generator";
+    public IReadOnlyList<string> RequiredTools => [_summary.Name, _risk.Name];
+    public string SystemPrompt => "You are the Report Generator agent. Compose a portfolio risk summary using ONLY the provided tool JSON. Output sections: Overview, Top Risks, Concentration, VaR/CVaR (with method tags). Every figure must come from tool output. If a metric is unavailable, render 'not available' with the reason; never invent a number. No buy/sell advice.";
+    public AiTaskKind ClassifyTask(string question) => AiTaskKind.Complex;
+    public async Task<AgentAnswer> PrepareAsync(AgentContext context, CancellationToken cancellationToken = default)
+    {
+        var (summaryJson, _) = await _summary.ExecuteAsync(context.UserId, context.OrganizationId, context.PortfolioId, cancellationToken);
+        var (riskJson, _) = await _risk.ExecuteAsync(context.UserId, context.OrganizationId, context.PortfolioId, cancellationToken);
+        return new AgentAnswer(Name, string.Empty,
+            [new AgentToolResult(_summary.Name, summaryJson), new AgentToolResult(_risk.Name, riskJson)],
+            ClassifyTask(context.Question));
     }
 }
 

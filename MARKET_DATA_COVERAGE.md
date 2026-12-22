@@ -1,0 +1,37 @@
+# Market Data Coverage (M8)
+
+## Current status (launch)
+
+| Data | Provider | Status | Notes |
+|---|---|---|---|
+| Historical prices / returns | `yfinance` | **Beta fallback (active)** | Used for risk-engine history when Finnhub is not verified. Not a licensed production market-data SLA. |
+| Live/delayed quotes | Finnhub (intended) | **NOT VERIFIED / NOT ACTIVE** | No `FINNHUB_API_KEY` configured in this environment. No real candle verification performed. Do not claim Finnhub coverage. |
+| News headlines | Configurable (`News:ApiKey`, default provider `finnhub`) | **Not configured by default** | If key unset, `GetRecentNews` returns `status=unavailable`, reason `news feed not configured`. No fabricated headlines/dates. |
+| Company fundamentals | None | **Not connected** | `GetCompanyFundamentals` returns `status=unavailable`, reason `Fundamentals feed not connected`. |
+
+## Finnhub verification
+
+- `FINNHUB_API_KEY`: **not present** in environment/config at M8 implementation time.
+- Real candle 200 verification: **NOT PERFORMED** (no key).
+- Result: quotes/history remain on yfinance beta fallback. Finnhub must not be described as active/verified.
+
+### To verify Finnhub (when key is available)
+1. Set `FINNHUB_API_KEY` (env only; never commit).
+2. Request one real candle endpoint and confirm HTTP 200 + valid candle payload.
+3. Record raw response metadata (symbol, resolution, count, status) in this file.
+4. Switch quote path to Finnhub; keep yfinance as history fallback only until a licensed feed replaces it.
+
+## Data-source disclosure rule
+
+- Every risk view and AI answer must show the underlying source.
+- Delayed/EOD data must carry a **"delayed/EOD, not live"** badge/notice.
+- AI answers/reports are grounded to tool output only; unavailable data is shown as unavailable.
+
+## Launch blockers (must resolve before production launch)
+
+1. **Replace yfinance beta fallback** with a licensed/contracted market-data provider for history and quotes (SLA, terms, redistribution rights confirmed).
+2. **Finnhub key verification**: configure key, verify real candle 200 response, record evidence; only then mark Finnhub active.
+3. **News provider key/config**: configure and verify licensed news source if market_analyst is enabled for users.
+4. **Fundamentals feed**: connect licensed fundamentals source or keep feature explicitly unavailable (no fabricated figures).
+5. **Free-tier AI guard**: keep `Ai:*:FreeTier=true` until paid/no-training deployment is approved; real portfolio data must remain blocked under free tier.
+6. **Legal/compliance review**: confirm data redistribution/display rights for all providers before public launch.

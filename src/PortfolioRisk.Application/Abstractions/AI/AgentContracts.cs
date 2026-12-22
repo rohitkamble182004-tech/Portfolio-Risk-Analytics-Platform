@@ -47,3 +47,9 @@ public interface IExplainMetricTool
     string Name { get; }
     Task<(string Json, object Payload)> ExecuteAsync(string metricName, CancellationToken cancellationToken = default);
 }
+
+public interface INewsTool
+{
+    string Name { get; }
+    Task<(string Json, object Payload)> ExecuteAsync(string symbol, CancellationToken cancellationToken = default);
+}
