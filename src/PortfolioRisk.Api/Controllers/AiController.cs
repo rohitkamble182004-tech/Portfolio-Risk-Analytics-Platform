@@ -31,15 +31,19 @@ public sealed class AiController(IAiAskService aiAskService, ICurrentUser curren
                 new AiAskRequest(request.Question, request.PortfolioId, request.DataScope ?? "real"),
                 cancellationToken);
 
+            var toolResults = (result.ToolResults is { Count: > 0 }
+                    ? result.ToolResults
+                    : new[] { new AgentToolResult(result.ToolName, result.ToolResultJson) })
+                .Select(t => new { name = t.Name, output = System.Text.Json.JsonSerializer.Deserialize<object>(t.Json) })
+                .ToArray();
+
             return Ok(new
             {
+                agent = result.AgentName,
                 answer = result.Answer,
                 provider = result.Provider,
                 model = result.Model,
-                toolResultsUsed = new[]
-                {
-                    new { name = result.ToolName, output = System.Text.Json.JsonSerializer.Deserialize<object>(result.ToolResultJson) }
-                },
+                toolResultsUsed = toolResults,
                 fallbackUsed = result.FallbackUsed,
                 fallbackReason = result.FallbackReason
             });

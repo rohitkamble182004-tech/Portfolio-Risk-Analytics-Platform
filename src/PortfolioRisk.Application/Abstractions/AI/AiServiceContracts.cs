@@ -1,7 +1,7 @@
 namespace PortfolioRisk.Application.Abstractions.AI;
 
 public sealed record AiAskRequest(string Question, Guid PortfolioId, string DataScope = "real");
-public sealed record AiAskResponse(string Answer, string Provider, string Model, string ToolName, string ToolResultJson, bool FallbackUsed, string? FallbackReason);
+public sealed record AiAskResponse(string Answer, string Provider, string Model, string ToolName, string ToolResultJson, bool FallbackUsed, string? FallbackReason, string AgentName = "portfolio_intelligence", IReadOnlyList<AgentToolResult>? ToolResults = null);
 public sealed record AiUsageRecord(DateTimeOffset AtUtc, string UserId, string Provider, string Model, int PromptTokens, int CompletionTokens, decimal EstimatedCostUsd, long LatencyMs, bool Success, bool FallbackUsed, string? Error = null);
 
 public interface IAiAskService

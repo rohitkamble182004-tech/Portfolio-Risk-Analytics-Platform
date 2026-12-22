@@ -36,6 +36,16 @@ public static class AiServiceExtensions
 
         services.AddScoped<IPortfolioSummaryTool, GetPortfolioSummaryTool>();
         services.AddScoped<GetPortfolioSummaryTool>();
+        services.AddScoped<IRiskMetricsTool, GetRiskMetricsTool>();
+        services.AddScoped<ICompanyFundamentalsTool, GetCompanyFundamentalsTool>();
+        services.AddScoped<IExplainMetricTool, ExplainMetricTool>();
+
+        services.AddScoped<IAgent, PortfolioIntelligenceAgent>();
+        services.AddScoped<IAgent, RiskIntelligenceAgent>();
+        services.AddScoped<IAgent, EquityResearchAgent>();
+        services.AddScoped<IAgent>(_ => new NotEnabledAgent("market_analyst"));
+        services.AddScoped<IAgent>(_ => new NotEnabledAgent("report_generator"));
+        services.AddScoped<IAgentRouter, AgentRouter>();
         services.AddScoped<IAiAskService, AiAskService>();
 
         // Startup model verification (best-effort): resolve configured Gemini model.
