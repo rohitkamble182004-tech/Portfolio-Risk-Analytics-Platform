@@ -12,7 +12,7 @@ public sealed class AiOptions
 public sealed class GeminiOptions
 {
     public string ApiKey { get; set; } = string.Empty;
-    public string Model { get; set; } = "gemini-2.5-flash";
+    public string Model { get; set; } = "gemini-flash-lite-latest";
     public bool FreeTier { get; set; } = true;
     public string BaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta";
 }
