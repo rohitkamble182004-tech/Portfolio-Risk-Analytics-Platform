@@ -4,10 +4,21 @@
 
 | Data | Provider | Status | Notes |
 |---|---|---|---|
-| Historical prices / returns (candles) | `yfinance` | **Beta fallback (active)** | Used for risk-engine history. Finnhub FREE plan does NOT provide `/stock/candle` history (403 premium). Do not claim Finnhub candle coverage on free tier. |
+| Historical prices / returns (candles) | Pluggable (`Data:History:Provider`, default `yfinance`) | **Beta fallback (active)** | `/risk/advanced` loads via `ICandleProvider` router; actual source recorded in response. Finnhub FREE plan does NOT provide `/stock/candle` (403 premium). Twelve Data supported as config swap. |
 | Live/delayed quotes | Finnhub | **VERIFIED (quote, free tier)** | `/quote` returned HTTP 200 with numeric price (2026-12-23). Candle history remains yfinance beta (Finnhub candles are premium/403 on free plan). |
 | News headlines | Configurable (`News:ApiKey`, default provider `finnhub`) | **Not configured by default** | If key unset, `GetRecentNews` returns `status=unavailable`, reason `news feed not configured`. No fabricated headlines/dates. |
 | Company fundamentals | None | **Not connected** | `GetCompanyFundamentals` returns `status=unavailable`, reason `Fundamentals feed not connected`. |
+
+## Historical candle providers (pluggable, config swap)
+
+Configured via `Data:History:Provider` (default `yfinance`). Router falls back down configured order; every result/response carries the **actual source used** and `delayedFlag`.
+
+| Provider | Free tier | Candles/history | Status in this project |
+|---|---|---|---|
+| `yfinance` | Free (unofficial) | Yes (beta/EOD) | **Default active fallback** (beta, no SLA) |
+| `twelvedata` | Free tier (API key, quota-limited) | Yes (daily time_series) | **Supported (config swap)**; set `Data:TwelveData:ApiKey` / `Data__TwelveData__ApiKey` |
+| Alpha Vantage | Free (strict quota) | Yes (limited) | Option noted; not wired in this change |
+| `finnhub` | Free plan: **candles PREMIUM (403)** | **NOT viable on free plan** | Quotes/news only on free plan. Candles require paid plan + `Finnhub:CandlesEnabled=true` |
 
 ## Finnhub plan reality (free tier)
 

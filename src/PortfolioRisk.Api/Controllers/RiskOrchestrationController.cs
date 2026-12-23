@@ -19,7 +19,7 @@ namespace PortfolioRisk.Api.Controllers;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/risk")]
 [Authorize]
-public sealed class RiskController(RiskApplicationService service, PortfolioRisk.RiskGrpc.RiskEngineGrpcClient advancedClient, PortfolioRisk.Infrastructure.Persistence.PortfolioRiskDbContext db) : ControllerBase
+public sealed class RiskController(RiskApplicationService service, PortfolioRisk.RiskGrpc.RiskEngineGrpcClient advancedClient, PortfolioRisk.Infrastructure.Persistence.PortfolioRiskDbContext db, PortfolioRisk.Application.MarketData.Candles.ICandleProviderRouter candleProviderRouter) : ControllerBase
 {
     [HttpPost("metrics")]
     [Authorize(Policy = PermissionConstants.RiskCalculate)]
@@ -45,9 +45,9 @@ public sealed class RiskController(RiskApplicationService service, PortfolioRisk
         try
         {
             var request = RiskRequestJson.ParseAdvancedRiskRequest(body, RequestContext());
-            await RiskRequestJson.EnrichAdvancedRiskRequestFromStoredPricesAsync(request, db, cancellationToken);
+            await RiskRequestJson.EnrichAdvancedRiskRequestFromStoredPricesAsync(request, db, candleProviderRouter, cancellationToken);
             var response = await advancedClient.CalculateAdvancedRiskAsync(request, cancellationToken);
-            return Ok(RiskRequestJson.ToAdvancedRiskResponse(response));
+            return Ok(RiskRequestJson.ToAdvancedRiskResponse(response, request.DataSource));
         }
         catch (Grpc.Core.RpcException rpc) when (rpc.StatusCode == Grpc.Core.StatusCode.InvalidArgument)
         {
@@ -194,7 +194,7 @@ public static class RiskRequestJson
         return request;
     }
 
-    public static object ToAdvancedRiskResponse(AdvancedRiskResponse response) => new
+    public static object ToAdvancedRiskResponse(AdvancedRiskResponse response, string? actualDataSource = null) => new
     {
         metrics = response.Metrics.Select(m => new
         {
@@ -209,7 +209,7 @@ public static class RiskRequestJson
             confidence = m.HasConfidence ? (double?)m.Confidence : null,
             currency = m.Currency,
             annualization = m.Annualization,
-            dataSource = m.DataSource,
+            dataSource = string.IsNullOrWhiteSpace(actualDataSource) || actualDataSource == "unspecified" ? m.DataSource : actualDataSource,
             status = m.Status,
             reason = m.Reason,
             assetClass = m.AssetClass,
@@ -218,7 +218,8 @@ public static class RiskRequestJson
         methodology = response.Methodology,
         dataWindowStart = response.DataWindowStart,
         dataWindowEnd = response.DataWindowEnd,
-        source = response.Source,
+        source = string.IsNullOrWhiteSpace(actualDataSource) || actualDataSource == "unspecified" ? response.Source : actualDataSource,
+        delayedFlag = string.Equals(actualDataSource, "yfinance", StringComparison.OrdinalIgnoreCase) || string.Equals(actualDataSource, "twelvedata", StringComparison.OrdinalIgnoreCase),
         warnings = response.Warnings.ToArray(),
         errors = response.Errors.ToArray(),
         correlationId = response.CorrelationId,
@@ -345,7 +346,7 @@ public static class RiskRequestJson
         PortfolioRiskDbContext db,
         CancellationToken cancellationToken)
     {
-        // No math: only loads stored daily prices to populate missing series.
+        // Backward-compatible overload: stored yfinance-sourced prices only.
         foreach (var instrument in request.Instruments)
         {
             if (instrument.Prices.Count > 0 || string.IsNullOrWhiteSpace(instrument.Symbol))
@@ -366,6 +367,37 @@ public static class RiskRequestJson
             if (string.IsNullOrWhiteSpace(instrument.Currency))
                 instrument.Currency = request.BaseCurrency;
         }
+    }
+
+    public static async Task EnrichAdvancedRiskRequestFromStoredPricesAsync(
+        AdvancedRiskRequest request,
+        PortfolioRiskDbContext db,
+        PortfolioRisk.Application.MarketData.Candles.ICandleProviderRouter candleRouter,
+        CancellationToken cancellationToken)
+    {
+        // No math: loads price series via pluggable candle provider (default yfinance stored history).
+        // Records actual source used; delayed/EOD flagged by provider.
+        var usedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var instrument in request.Instruments)
+        {
+            if (instrument.Prices.Count > 0 || string.IsNullOrWhiteSpace(instrument.Symbol))
+                continue;
+
+            var to = DateOnly.FromDateTime(DateTime.UtcNow);
+            var from = to.AddDays(-365);
+            var series = await candleRouter.GetDailyAsync(instrument.Symbol, from, to, cancellationToken).ConfigureAwait(false);
+            if (series.Status != PortfolioRisk.Application.MarketData.Candles.CandleSeriesStatus.Ok || series.Bars.Count == 0)
+                continue;
+
+            instrument.Prices.AddRange(series.Bars.Select(b => (double)b.Close));
+            instrument.Timestamps.AddRange(series.Bars.Select(b => b.Date.ToString("yyyy-MM-dd")));
+            usedSources.Add(series.Source);
+            if (string.IsNullOrWhiteSpace(instrument.Currency))
+                instrument.Currency = string.IsNullOrWhiteSpace(series.Currency) ? request.BaseCurrency : series.Currency;
+        }
+
+        if (usedSources.Count > 0)
+            request.DataSource = string.Join("+", usedSources.OrderBy(s => s));
     }
     private static int? ReadNullableInt(JsonElement element, params string[] names)
     {

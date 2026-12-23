@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Options;
+using PortfolioRisk.Application.MarketData.Candles;
 using PortfolioRisk.Infrastructure.MarketData;
+using PortfolioRisk.Infrastructure.MarketData.Candles;
 
 namespace PortfolioRisk.Api.Extensions;
 
@@ -27,6 +29,24 @@ public static class MarketDataServiceExtensions
         services.AddSingleton<PortfolioRisk.Application.MarketData.IFundamentalDataProvider>(sp => sp.GetRequiredService<FinnhubProvider>());
         services.AddSingleton<PortfolioRisk.Application.MarketData.INewsDataProvider>(sp => sp.GetRequiredService<FinnhubProvider>());
         services.AddHostedService<FinnhubStartupVerificationService>();
+
+        // Historical candle providers (pluggable; no secrets in repo)
+        services.AddOptions<HistoryMarketDataOptions>()
+            .Bind(configuration.GetSection("Data:History"));
+        services.AddOptions<TwelveDataOptions>()
+            .Bind(configuration.GetSection("TwelveData"))
+            .PostConfigure(options =>
+            {
+                if (string.IsNullOrWhiteSpace(options.ApiKey))
+                {
+                    var env = Environment.GetEnvironmentVariable("TWELVEDATA_API_KEY");
+                    if (!string.IsNullOrWhiteSpace(env)) options.ApiKey = env.Trim();
+                }
+            });
+        services.AddScoped<ICandleProvider, YfinanceStoredCandleProvider>();
+        services.AddScoped<ICandleProvider, FinnhubCandleProvider>();
+        services.AddScoped<ICandleProvider, TwelveDataCandleProvider>();
+        services.AddScoped<ICandleProviderRouter, CandleProviderRouter>();
         return services;
     }
 }
