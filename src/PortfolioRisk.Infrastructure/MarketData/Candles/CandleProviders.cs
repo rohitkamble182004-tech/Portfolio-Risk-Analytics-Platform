@@ -44,7 +44,18 @@ public sealed class CandleProviderRouter : ICandleProviderRouter
             if (!_providers.TryGetValue(name, out var provider)) continue;
             last = await provider.GetDailyAsync(symbol, from, to, ct).ConfigureAwait(false);
             if (last.Status == CandleSeriesStatus.Ok && last.Bars.Count > 0)
-                return last;
+            {
+                var quality = CandleSeriesQuality.Evaluate(last);
+                if (quality.IsDegraded)
+                {
+                    _logger.LogWarning("Candle series degraded for {Symbol} from {Provider}: {Reason}", symbol, name, quality.Reason);
+                    last = last with { Status = CandleSeriesStatus.Degraded, Reason = quality.Reason };
+                }
+                else
+                {
+                    return last;
+                }
+            }
             _logger.LogInformation("Candle provider {Provider} returned {Status} for {Symbol}; trying next", name, last.Status, symbol);
         }
         return last ?? new CandleSeries(symbol, _history.Provider, "eod", "USD", true, CandleSeriesStatus.Unavailable, Array.Empty<CandleBar>(), "no_provider_available");
@@ -60,6 +71,50 @@ public sealed class CandleProviderRouter : ICandleProviderRouter
         }
         // safe final fallback
         if (seen.Add("yfinance")) yield return "yfinance";
+    }
+}
+
+public static class CandleSeriesQuality
+{
+    public sealed record Result(bool IsDegraded, string? Reason);
+
+    public static Result Evaluate(CandleSeries series, int minBars = 20, double maxDuplicateDateRatio = 0.05, double minReturnStd = 1e-5, double maxZeroReturnRatio = 0.80)
+    {
+        if (series.Bars.Count < minBars)
+            return new Result(true, $"insufficient_bars:{series.Bars.Count}<{minBars}");
+
+        var dates = series.Bars.Select(b => b.Date).ToList();
+        var distinct = dates.Distinct().Count();
+        var duplicateRatio = 1.0 - ((double)distinct / dates.Count);
+        if (duplicateRatio > maxDuplicateDateRatio)
+            return new Result(true, $"duplicate_dates_ratio:{duplicateRatio:F3}");
+
+        var closes = series.Bars.Select(b => (double)b.Close).ToList();
+        if (closes.Any(c => c <= 0))
+            return new Result(true, "non_positive_close");
+
+        var returns = new List<double>(closes.Count - 1);
+        for (int i = 1; i < closes.Count; i++)
+        {
+            var prev = closes[i - 1];
+            if (prev == 0) return new Result(true, "zero_prev_close");
+            returns.Add((closes[i] - prev) / prev);
+        }
+
+        if (returns.Count == 0)
+            return new Result(true, "insufficient_returns");
+
+        var zeroReturnRatio = returns.Count(r => Math.Abs(r) < 1e-12) / (double)returns.Count;
+        if (zeroReturnRatio > maxZeroReturnRatio)
+            return new Result(true, $"stale_flat_series:zero_return_ratio={zeroReturnRatio:F3}");
+
+        var mean = returns.Average();
+        var variance = returns.Sum(r => (r - mean) * (r - mean)) / Math.Max(1, returns.Count - 1);
+        var std = Math.Sqrt(variance);
+        if (std < minReturnStd)
+            return new Result(true, $"near_zero_variance:return_std={std:E3}");
+
+        return new Result(false, null);
     }
 }
 

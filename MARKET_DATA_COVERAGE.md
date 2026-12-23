@@ -40,6 +40,20 @@ Configured via `Data:History:Provider` (default `yfinance`). Router falls back d
 3. Candle (free plan expectation): `GET /stock/candle?symbol=AAPL&resolution=D&from=1717200000&to=1718409600&token=<KEY>` -> expect 403/premium on free plan. Record raw status. Do NOT mark candle history as Finnhub-backed on free tier.
 4. Only a paid Finnhub plan (or licensed candle feed) may be configured for candle history (`Finnhub:CandlesEnabled=true` only when plan supports it).
 
+## AAPL VaR sanity reference / yfinance-vs-TwelveData reconciliation (2026-12-23)
+
+**Observed (same AAPL, /api/v1/risk/advanced, 95% historical VaR):**
+- `yfinance` (stored DB `daily_prices`, test DB): `var_historical_95 = 0.00049878` (0.0499%), source=`yfinance`, delayedFlag=true, 60 bars used (2026-10-24..2026-12-22).
+- `twelvedata` (live API): `var_historical_95 = 0.02110087` (2.11%), source=`twelvedata`, delayedFlag=true, 251 bars (2025-12-23..2026-12-22).
+
+**Root cause of ~40x gap (diagnosed):** the yfinance result was computed on **synthetic polluted test rows** in the local verification DB (inserted during live smoke): 60 perfectly linear rows (`206.0 down to 200.1`, step -0.1/day) => constant daily return ~-0.049%, return std `4.16e-6`, near-zero variance => tiny VaR. It was **not** a real yfinance market-data discrepancy.
+- Stored DB (yfinance path) window: 60 bars, 2026-10-24..2026-12-22, distinct=60, dupes=0, zero-return-days=0, close_min=200.1 close_max=206.0, return_std=4.16e-06 (degraded/synthetic-flat).
+- Twelve Data (real): 60 bars, 2026-09-29..2026-12-22, distinct=60, dupes=0, zero-return-days=0, close_min=326.57 close_max=358.54, return_std=0.01387, hist VaR95 ~1.90% (realistic).
+
+**Which source is trustworthy (for this window):** Twelve Data (real market OHLCV, verified 200) is trustworthy for AAPL daily history. The DB `daily_prices` "yfinance" path is only as trustworthy as the ingested data; it must be refreshed from a real source and is now protected by a data-quality gate.
+
+**Data-quality gate (implemented):** candle router flags a series as `Degraded` (not scored) when: insufficient bars (<20), duplicate-date ratio >5%, >80% zero-return days, or near-zero return variance (`return_std < 1e-5`) / non-positive closes. Router falls back to next healthier source; engine is never silently fed a flat/synthetic series.
+
 ## Data-source disclosure rule
 
 - Every risk view and AI answer must show the underlying source.

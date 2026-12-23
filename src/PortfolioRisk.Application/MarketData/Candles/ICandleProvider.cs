@@ -3,6 +3,7 @@ namespace PortfolioRisk.Application.MarketData.Candles;
 public enum CandleSeriesStatus
 {
     Ok,
+    Degraded,
     PremiumRequired,
     RateLimited,
     Unavailable
