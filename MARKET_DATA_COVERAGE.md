@@ -5,7 +5,7 @@
 | Data | Provider | Status | Notes |
 |---|---|---|---|
 | Historical prices / returns (candles) | `yfinance` | **Beta fallback (active)** | Used for risk-engine history. Finnhub FREE plan does NOT provide `/stock/candle` history (403 premium). Do not claim Finnhub candle coverage on free tier. |
-| Live/delayed quotes | Finnhub (intended) | **NOT VERIFIED / key invalid** | Quote endpoint is available on Finnhub free plan, but the current key returned 401. Regenerate a valid key and verify `/quote` 200 before marking active. |
+| Live/delayed quotes | Finnhub | **VERIFIED (quote, free tier)** | `/quote` returned HTTP 200 with numeric price (2026-12-23). Candle history remains yfinance beta (Finnhub candles are premium/403 on free plan). |
 | News headlines | Configurable (`News:ApiKey`, default provider `finnhub`) | **Not configured by default** | If key unset, `GetRecentNews` returns `status=unavailable`, reason `news feed not configured`. No fabricated headlines/dates. |
 | Company fundamentals | None | **Not connected** | `GetCompanyFundamentals` returns `status=unavailable`, reason `Fundamentals feed not connected`. |
 
@@ -18,10 +18,10 @@
 
 ## Finnhub verification
 
-- `FINNHUB_API_KEY`: env var name is present in shell but value was empty/unusable at verification time.
-- Quote check (AAPL, literal token): `HTTP_STATUS=401`, body `{"error":"Please use an API key."}` (2026-12-22 verification run).
-- Candle check: **NOT PERFORMED with a valid key**. On Finnhub free plan candle endpoint is premium (expected 403) — this is a plan limitation, not a code defect.
-- Result: **UNVERIFIED**. Quotes remain unverified (invalid key). Candle history is **not viable on Finnhub free tier**; history remains on yfinance beta fallback.
+- `FINNHUB_API_KEY`: provided via env (not committed). Verified with literal token (2026-12-23).
+- Quote check (AAPL, literal token): `HTTP_STATUS:200`, body `{"c": 341.54, "d": -0.47, "dp": -0.1374, "h": 345.62, "l": 340.72, "o": 345.025, "pc": 342.01, "t": 1797973200}`.
+- Candle check (AAPL, D, 2024-06-01..2024-06-15, literal token): `HTTP_STATUS:403`, body `{"error": "You don't have access to this resource."}` — **expected on Finnhub free plan (premium endpoint)**, not a code defect.
+- Result: **Quotes VERIFIED (free tier, valid key). Candle history NOT AVAILABLE on free tier (403 premium)**; history remains on yfinance beta fallback until a licensed/paid candle feed is configured.
 
 ### To verify Finnhub (when key is regenerated)
 1. Regenerate key at finnhub.io; set `FINNHUB_API_KEY` (env only; never commit).
@@ -40,8 +40,8 @@
 ## Launch blockers (must resolve before production launch)
 
 1. **Replace yfinance beta fallback** with a licensed/contracted market-data provider for history/candles (SLA, terms, redistribution rights confirmed). Finnhub free candle endpoint is premium and not viable.
-2. **Finnhub key verification (quotes/news)**: regenerate valid key, verify real `/quote` 200 response, record evidence; only then mark Finnhub quotes active.
-3. **Finnhub candle plan decision**: if Finnhub candles needed, use paid plan and verify 200 candle response; otherwise keep yfinance/licensed alternative for history.
+2. **Finnhub quote key**: VERIFIED (HTTP 200 quote). Keep key env-only; rotate if exposed.
+3. **Finnhub candle plan decision**: candles are premium/403 on free plan (confirmed). Use paid Finnhub plan or licensed alternative for history; keep yfinance beta fallback until then (`Finnhub:CandlesEnabled=true` only with verified paid plan).
 4. **News provider key/config**: configure and verify licensed news source if market_analyst is enabled for users.
 5. **Fundamentals feed**: connect licensed fundamentals source or keep feature explicitly unavailable (no fabricated figures).
 6. **Free-tier AI guard**: keep `Ai:*:FreeTier=true` until paid/no-training deployment is approved; real portfolio data must remain blocked under free tier.

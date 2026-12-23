@@ -6,8 +6,8 @@
 - Legacy Phase-2 analytics (`backend/app/analytics/*`, wrapped by `python-risk-engine/app/adapters/legacy_analytics_adapter.py`) remain unchanged for backward compatibility.
 
 ## Data source decision (recorded)
-- **Finnhub quote verification:** NOT VERIFIED in this environment (key returned 401 `Please use an API key.` in live check). Finnhub free tier supports `/quote` (and news) once a valid key is configured.
-- **Finnhub candle history:** **NOT VIABLE on Finnhub free tier** — `/stock/candle` is premium (expected 403 on free plan). M3 capability-registry metadata that implied free candle support is superseded by this live plan constraint.
+- **Finnhub quote verification:** VERIFIED (2026-12-23). `/quote?symbol=AAPL` returned HTTP 200 with numeric `c` price using a valid key (env-only). Finnhub free tier supports `/quote` (and news).
+- **Finnhub candle history:** **NOT VIABLE on Finnhub free tier** — `/stock/candle` returned HTTP 403 `You don't have access to this resource.` (2026-12-23, free plan). M3 capability-registry metadata that implied free candle support is superseded by this live plan constraint.
 - **Decision applied (conservative):** history/candles = `yfinance` (beta fallback, already wired) until a licensed candle feed or paid Finnhub plan is configured and verified (200). Quotes = Finnhub when a valid key is verified (200), otherwise fallback labeled `yfinance (beta)` / unavailable.
 - **Fallback:** yfinance for historical prices; synthetic data is never used for approved calculations (fail closed per existing guard). Every metric/response must carry the actual `data_source` used (never a blanket "finnhub").
 - **Provenance:** every metric result carries `data_source`, `data_window_start/end`, `frequency`, `currency`, `annualization`, and `inputs_hash`.
