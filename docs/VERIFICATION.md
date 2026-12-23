@@ -43,4 +43,15 @@ Repeatable scripts that boot the local stack and prove the live wires end to end
 ## AI provider verification status (2026-12-23)
 - **Groq (light tasks):** VERIFIED (live). Key valid (direct `GET /openai/v1/models` => 200). Configured default model set to `openai/gpt-oss-120b` (previous retired default model returned 404 `model_not_found` for this key; `openai/gpt-oss-120b` is present in the model list). Live proof: `POST /api/v1/ai/ask` (dataScope=`synthetic`, "any recent news for AAPL?") => HTTP 200, agent=`market_analyst` (Light), provider=`groq`, model=`openai/gpt-oss-120b`, grounded answer (no fabricated news).
 - **Gemini (complex tasks):** VERIFIED (2026-12-23). Configured default model updated to `gemini-flash-lite-latest` (verified working for the provided key). Live `/api/v1/ai/ask` ("what are my biggest risks?", synthetic) => HTTP 200, agent=`portfolio_intelligence`, provider=`gemini`, model=`gemini-flash-lite-latest`, grounded answer citing tool-derived VaR/concentration/risk-unavailable reason. Key/model evidence (env-only key, not stored): `gemini-2.5-flash` generateContent => 404 "not available to new users" for this key (model is listed but not usable); `gemini-flash-lite-latest` => 200. Runtime Gemini-only 404 fallback verified: configured `gemini-2.5-flash` => warning `Gemini model gemini-2.5-flash unavailable (404); retrying once with Flash fallback gemini-flash-lite-latest` then HTTP 200. Complex tasks remain Gemini-only (no silent fallback to Groq).
+
+## Golden demo (live, 2026-12-23, env-only keys)
+
+- DB cleanup (step 1): deleted 60 synthetic polluted AAPL `daily_prices` rows (`2026-10-24..2026-12-22`, linear 206.0→200.1). Remaining AAPL rows: 40 (2024-01-02..2024-02-28), outside the 365-day window.
+- Fallback proof (production): with `Data__History__Provider=yfinance`, `FallbackOrder[0]=twelvedata`, `/api/v1/risk/advanced` for AAPL logged `Candle provider yfinance returned Unavailable for AAPL; trying next` then returned `source=twelvedata` (quality/availability gate + fallback worked; no flat series scored).
+- Golden path:
+  - Create portfolio + add AAPL holding -> OK.
+  - `POST /api/v1/risk/advanced` => HTTP 200, `source=twelvedata`, `delayedFlag=true`, `metrics=32`, `var_historical_95=0.021100869386680984` (`dataSource=twelvedata`).
+  - `POST /api/v1/ai/ask` `"what are my biggest risks?"` (dataScope=synthetic) => HTTP 200, `agent=portfolio_intelligence`, `provider=gemini`, `model=gemini-flash-lite-latest`, grounded answer (cites holdings/weights and tool-derived risk-unavailable reason / VaR context; no fabricated metrics).
+  - `POST /api/v1/ai/report` (dataScope=synthetic) => HTTP 200, `Content-Type=text/markdown; charset=utf-8`, 848 bytes (grounded markdown report).
+- Note: `scripts/verify-wiring.ps1` was not re-run end-to-end in this pass because Groq key was not present in the shell env and the script does not parameterize TwelveData/Groq; individual components were verified live as recorded above. Finnhub quote verified separately (HTTP 200); candle premium/403 expected on free tier.
 - **Finnhub:** UNVERIFIED (401 invalid key on quote; candle not performed).
