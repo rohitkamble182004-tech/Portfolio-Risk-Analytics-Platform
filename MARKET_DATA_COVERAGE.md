@@ -16,7 +16,7 @@ Configured via `Data:History:Provider` (default `yfinance`). Router falls back d
 | Provider | Free tier | Candles/history | Status in this project |
 |---|---|---|---|
 | `yfinance` | Free (unofficial) | Yes (beta/EOD) | **Default active fallback** (beta, no SLA) |
-| `twelvedata` | Free tier (API key, quota-limited) | Yes (daily time_series) | **Supported (config swap)**; set `Data:TwelveData:ApiKey` / `Data__TwelveData__ApiKey` |
+| `twelvedata` | Free tier (API key, quota-limited) | Yes (daily time_series) | **VERIFIED live (2026-12-23, AAPL)** via `/api/v1/risk/advanced` with `Data__History__Provider=twelvedata` (env-only key): `source=twelvedata`, `delayedFlag=true`, `var_historical_95=0.021100869386680984`, `dataSource=twelvedata`. Isolated key test: HTTP 200, `status=ok`, 10 values (first 2026-12-22 OHLCV). Fallback proof: bad key -> router fell to `yfinance` (source=yfinance, no crash). Free tier is rate/credit-limited; review terms before paid redistribution. |
 | Alpha Vantage | Free (strict quota) | Yes (limited) | Option noted; not wired in this change |
 | `finnhub` | Free plan: **candles PREMIUM (403)** | **NOT viable on free plan** | Quotes/news only on free plan. Candles require paid plan + `Finnhub:CandlesEnabled=true` |
 

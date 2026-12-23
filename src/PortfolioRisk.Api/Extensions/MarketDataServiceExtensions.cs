@@ -35,11 +35,13 @@ public static class MarketDataServiceExtensions
             .Bind(configuration.GetSection("Data:History"));
         services.AddOptions<TwelveDataOptions>()
             .Bind(configuration.GetSection("TwelveData"))
+            .Bind(configuration.GetSection("Data:TwelveData"))
             .PostConfigure(options =>
             {
                 if (string.IsNullOrWhiteSpace(options.ApiKey))
                 {
-                    var env = Environment.GetEnvironmentVariable("TWELVEDATA_API_KEY");
+                    var env = Environment.GetEnvironmentVariable("TWELVEDATA_API_KEY")
+                              ?? Environment.GetEnvironmentVariable("Data__TwelveData__ApiKey");
                     if (!string.IsNullOrWhiteSpace(env)) options.ApiKey = env.Trim();
                 }
             });
