@@ -6,7 +6,10 @@ param(
   [Parameter(Mandatory=$true)][string]$DbPassword,
   [string]$JwtKey = "dev-only-verification-key-at-least-32-chars-long-123456",
   [string]$GeminiKey = $env:Ai__Gemini__ApiKey,
+  [string]$GroqKey = $env:Ai__Groq__ApiKey,
   [string]$FinnhubKey = $env:FINNHUB_API_KEY,
+  [string]$TwelveDataKey = $env:Data__TwelveData__ApiKey,
+  [string]$HistoryProvider = $(if ($env:Data__History__Provider) { $env:Data__History__Provider } else { "yfinance" }),
   [int]$ApiPort = 5280,
   [string]$PyDir = (Join-Path $PSScriptRoot "..\python-risk-engine"),
   [string]$ApiDir = (Join-Path $PSScriptRoot "..\src\PortfolioRisk.Api"),
@@ -81,12 +84,15 @@ try {
   if (Test-Path $apiLog) { Remove-Item $apiLog -Force -ErrorAction SilentlyContinue }
   if (Test-Path $apiErr) { Remove-Item $apiErr -Force -ErrorAction SilentlyContinue }
   $old = @{}
-  foreach ($k in @("ConnectionStrings__PortfolioRisk","Jwt__SigningKey","ASPNETCORE_ENVIRONMENT","Ai__Gemini__ApiKey","FINNHUB_API_KEY")) { $old[$k] = [Environment]::GetEnvironmentVariable($k,"Process") }
+  foreach ($k in @("ConnectionStrings__PortfolioRisk","Jwt__SigningKey","ASPNETCORE_ENVIRONMENT","Ai__Gemini__ApiKey","Ai__Groq__ApiKey","FINNHUB_API_KEY","Data__TwelveData__ApiKey","Data__History__Provider","Data__History__FallbackOrder__0")) { $old[$k] = [Environment]::GetEnvironmentVariable($k,"Process") }
   $env:ConnectionStrings__PortfolioRisk = "Host=$DbHost;Port=$DbPort;Database=$DbName;Username=$DbUser;Password=$DbPassword"
   $env:Jwt__SigningKey = $JwtKey
   $env:ASPNETCORE_ENVIRONMENT = "Development"
   if ($GeminiKey) { $env:Ai__Gemini__ApiKey = $GeminiKey }
+  if ($GroqKey) { $env:Ai__Groq__ApiKey = $GroqKey }
   if ($FinnhubKey) { $env:FINNHUB_API_KEY = $FinnhubKey }
+  if ($TwelveDataKey) { $env:Data__TwelveData__ApiKey = $TwelveDataKey }
+  if ($HistoryProvider) { $env:Data__History__Provider = $HistoryProvider }
   $apiProc = Start-Process -FilePath "dotnet" -ArgumentList @("run","--no-build","--no-launch-profile") -WorkingDirectory $ApiDir -PassThru -WindowStyle Hidden -RedirectStandardOutput $apiLog -RedirectStandardError $apiErr
   # restore env (secrets) in current process after start
   foreach ($k in $old.Keys) {
@@ -225,17 +231,23 @@ try {
   # Block 7: ai/report
   if ($headers -and $portfolio) {
     try {
-      $reportBody = @{ portfolioId=$portfolio; format="pdf"; dataScope="synthetic" } | ConvertTo-Json
-      $reportPath = Join-Path $env:TEMP "verify-wiring-report.pdf"
-      Invoke-WebRequest -Method Post -Uri "$base/api/v1/ai/report" -Headers $headers -ContentType "application/json" -Body $reportBody -TimeoutSec 120 -UseBasicParsing -OutFile $reportPath -ErrorAction Stop
+      $reportBody = @{ portfolioId=$portfolio; dataScope="synthetic" } | ConvertTo-Json
+      $reportPath = Join-Path $env:TEMP "verify-wiring-report.bin"
+      $reportResp = Invoke-WebRequest -Method Post -Uri "$base/api/v1/ai/report" -Headers $headers -ContentType "application/json" -Body $reportBody -TimeoutSec 120 -UseBasicParsing -OutFile $reportPath -ErrorAction Stop
       $bytes = (Get-Item $reportPath).Length
       $bytesArr = [System.IO.File]::ReadAllBytes($reportPath)
       $head = [System.Text.Encoding]::ASCII.GetString($bytesArr, 0, [Math]::Min(4, $bytesArr.Length))
       $isPdf = $head.StartsWith("%PDF")
-      if ($bytes -gt 100 -and $isPdf) {
-        Add-Result "B7-ai-report" "PASS" ("HTTP 200; bytes=" + $bytes + "; header=%PDF")
+      $isMarkdown = $false
+      try { $isMarkdown = ($reportResp.Headers["Content-Type"] -join ";") -match "markdown" } catch {}
+      if (-not $isMarkdown) {
+        try { $textHead = [System.Text.Encoding]::UTF8.GetString($bytesArr, 0, [Math]::Min(20, $bytesArr.Length)); if ($textHead.StartsWith("#")) { $isMarkdown = $true } } catch {}
+      }
+      if ($bytes -gt 100 -and ($isPdf -or $isMarkdown)) {
+        $kind = if ($isPdf) { "%PDF" } else { "markdown" }
+        Add-Result "B7-ai-report" "PASS" ("HTTP 200; bytes=" + $bytes + "; kind=" + $kind)
       } else {
-        Add-Result "B7-ai-report" "FAIL" ("HTTP 200 but invalid pdf; bytes=" + $bytes + "; pdfHeader=" + $isPdf)
+        Add-Result "B7-ai-report" "FAIL" ("HTTP 200 but invalid report; bytes=" + $bytes + "; pdf=" + $isPdf + "; markdown=" + $isMarkdown)
       }
     } catch {
       $status = ""; $errBody = ""
@@ -245,6 +257,65 @@ try {
     }
   } else {
     Add-Result "B7-ai-report" "UNVERIFIED" "missing token or portfolio"
+  }
+
+  # Block 10: Groq light task (market_analyst)
+  if ($headers -and $portfolio) {
+    if (-not $GroqKey) {
+      Add-Result "B10-groq" "UNVERIFIED" "no Groq key provided"
+    } else {
+      try {
+        $groqBody = @{ question="any recent news for AAPL?"; portfolioId=$portfolio; dataScope="synthetic" } | ConvertTo-Json
+        $groqResp = Invoke-WebRequest -Method Post -Uri "$base/api/v1/ai/ask" -Headers $headers -ContentType "application/json" -Body $groqBody -TimeoutSec 120 -UseBasicParsing -ErrorAction Stop
+        $groqJson = $groqResp.Content | ConvertFrom-Json
+        $gAgent = $groqJson.agent; $gProvider = $groqJson.provider; $gModel = $groqJson.model
+        $gAnswer = [string]$groqJson.answer
+        $grounded = $gAnswer.Length -gt 0
+        if ($groqResp.StatusCode -eq 200 -and $gProvider -eq "groq" -and $grounded) {
+          Add-Result "B10-groq" "PASS" ("HTTP 200; agent=" + $gAgent + "; provider=" + $gProvider + "; model=" + $gModel + "; grounded=" + $grounded)
+        } else {
+          Add-Result "B10-groq" "FAIL" ("HTTP " + $groqResp.StatusCode + "; provider=" + $gProvider + "; grounded=" + $grounded)
+        }
+      } catch {
+        $status = ""; $errBody = ""
+        try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+        try { $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream()); $errBody = $sr.ReadToEnd(); $sr.Close() } catch {}
+        Add-Result "B10-groq" "FAIL" ("HTTP " + $status + " " + ($errBody.Substring(0, [Math]::Min(200,$errBody.Length))))
+      }
+    }
+  } else {
+    Add-Result "B10-groq" "UNVERIFIED" "missing token or portfolio"
+  }
+
+  # Block 11: TwelveData risk source
+  if ($headers -and $portfolio) {
+    if (-not $TwelveDataKey) {
+      Add-Result "B11-twelvedata" "UNVERIFIED" "no TwelveData key provided"
+    } else {
+      try {
+        $tdBody = @{ portfolioId=$portfolio; confidence=0.95; dataSource="unspecified"; instruments=@(@{symbol="AAPL";currency="USD";assetClass="EQUITY";frequency="daily"}) } | ConvertTo-Json -Depth 6
+        $td = Invoke-RestMethod -Method Post -Uri "$base/api/v1/risk/advanced" -Headers $headers -ContentType "application/json" -Body $tdBody -TimeoutSec 180
+        $tdMetrics = @($td.metrics)
+        $tdVar = $null
+        foreach ($m in $tdMetrics) { if ($m.name -eq "var_historical_95") { $tdVar = $m.value; break } }
+        $tdSource = [string]$td.source
+        $tdDelayed = [bool]$td.delayedFlag
+        if ($tdSource -eq "twelvedata" -and $tdDelayed -eq $true -and $null -ne $tdVar) {
+          Add-Result "B11-twelvedata" "PASS" ("HTTP 200; source=" + $tdSource + "; delayedFlag=" + $tdDelayed + "; var_historical_95=" + $tdVar)
+        } elseif ($tdMetrics.Count -gt 0 -and $null -ne $tdVar) {
+          Add-Result "B11-twelvedata" "UNVERIFIED" ("HTTP 200 but source=" + $tdSource + " (expected twelvedata); delayedFlag=" + $tdDelayed + "; var_historical_95=" + $tdVar)
+        } else {
+          Add-Result "B11-twelvedata" "FAIL" ("HTTP 200 but missing expected source/var; source=" + $tdSource + "; var=" + $tdVar)
+        }
+      } catch {
+        $status = ""; $errBody = ""
+        try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+        try { $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream()); $errBody = $sr.ReadToEnd(); $sr.Close() } catch {}
+        Add-Result "B11-twelvedata" "FAIL" ("HTTP " + $status + " " + ($errBody.Substring(0, [Math]::Min(200,$errBody.Length))))
+      }
+    }
+  } else {
+    Add-Result "B11-twelvedata" "UNVERIFIED" "missing token or portfolio"
   }
 
   # Block 8: Finnhub

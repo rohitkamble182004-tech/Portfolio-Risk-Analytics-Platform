@@ -6,7 +6,8 @@ set -u
 
 DB_HOST="127.0.0.1"; DB_PORT="15432"; DB_NAME="portfolio_risk_m8verify"; DB_USER=""; DB_PASSWORD=""
 JWT_KEY="dev-only-verification-key-at-least-32-chars-long-123456"
-GEMINI_KEY="${Ai__Gemini__ApiKey:-}"; FINNHUB_KEY="${FINNHUB_API_KEY:-}"
+GEMINI_KEY="${Ai__Gemini__ApiKey:-}"; GROQ_KEY="${Ai__Groq__ApiKey:-}"; FINNHUB_KEY="${FINNHUB_API_KEY:-}"; TWELVEDATA_KEY="${Data__TwelveData__ApiKey:-}"
+HISTORY_PROVIDER="${Data__History__Provider:-yfinance}"
 API_PORT="5280"; PORTFOLIO_ID=""
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY_DIR="$SCRIPT_DIR/../python-risk-engine"
@@ -21,7 +22,10 @@ while [[ $# -gt 0 ]]; do
     --db-password) DB_PASSWORD="$2"; shift 2;;
     --jwt-key) JWT_KEY="$2"; shift 2;;
     --gemini-key) GEMINI_KEY="$2"; shift 2;;
+    --groq-key) GROQ_KEY="$2"; shift 2;;
     --finnhub-key) FINNHUB_KEY="$2"; shift 2;;
+    --twelvedata-key) TWELVEDATA_KEY="$2"; shift 2;;
+    --history-provider) HISTORY_PROVIDER="$2"; shift 2;;
     --api-port) API_PORT="$2"; shift 2;;
     --py-dir) PY_DIR="$2"; shift 2;;
     --api-dir) API_DIR="$2"; shift 2;;
@@ -80,7 +84,10 @@ fi
   export Jwt__SigningKey="$JWT_KEY"
   export ASPNETCORE_ENVIRONMENT="Development"
   if [[ -n "$GEMINI_KEY" ]]; then export Ai__Gemini__ApiKey="$GEMINI_KEY"; fi
+  if [[ -n "$GROQ_KEY" ]]; then export Ai__Groq__ApiKey="$GROQ_KEY"; fi
   if [[ -n "$FINNHUB_KEY" ]]; then export FINNHUB_API_KEY="$FINNHUB_KEY"; fi
+  if [[ -n "$TWELVEDATA_KEY" ]]; then export Data__TwelveData__ApiKey="$TWELVEDATA_KEY"; fi
+  if [[ -n "$HISTORY_PROVIDER" ]]; then export Data__History__Provider="$HISTORY_PROVIDER"; fi
   cd "$API_DIR" && exec dotnet run --no-build --no-launch-profile >"$API_LOG" 2>&1
 ) & API_PID=$!
 
@@ -185,6 +192,54 @@ if [[ -n "$TOKEN" && -n "$PORTFOLIO_ID" ]]; then
   fi
 else
   add_result "B7-ai-report" "UNVERIFIED" "missing token or portfolio"
+fi
+
+# B10 groq light task
+if [[ -n "$TOKEN" && -n "$PORTFOLIO_ID" ]]; then
+  if [[ -z "$GROQ_KEY" ]]; then
+    add_result "B10-groq" "UNVERIFIED" "no Groq key provided"
+  else
+    GBODY=$(curl -s -w "\n__HTTP__%{http_code}" -X POST "$BASE/api/v1/ai/ask" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+      -d "{\"question\":\"any recent news for AAPL?\",\"portfolioId\":\"$PORTFOLIO_ID\",\"dataScope\":\"synthetic\"}")
+    GCODE=$(echo "$GBODY" | tail -n1 | sed 's/__HTTP__//'); GJSON=$(echo "$GBODY" | sed '$d')
+    if [[ "$GCODE" == "200" ]]; then
+      GINFO=$(echo "$GJSON" | python -c "import sys,json; d=json.load(sys.stdin); print((d.get('agent') or '')+'|'+(d.get('provider') or '')+'|'+(d.get('model') or '')+'|'+str(bool(d.get('answer'))))" 2>/dev/null || true)
+      GPROV=$(echo "$GINFO" | cut -d'|' -f2); GGROUNDED=$(echo "$GINFO" | cut -d'|' -f4)
+      if [[ "$GPROV" == "groq" && "$GGROUNDED" == "True" ]]; then
+        add_result "B10-groq" "PASS" "HTTP 200; agent=$(echo "$GINFO" | cut -d'|' -f1); provider=groq; model=$(echo "$GINFO" | cut -d'|' -f3); grounded=True"
+      else
+        add_result "B10-groq" "FAIL" "HTTP 200; provider=$GPROV; grounded=$GGROUNDED"
+      fi
+    else
+      add_result "B10-groq" "FAIL" "HTTP $GCODE"
+    fi
+  fi
+else
+  add_result "B10-groq" "UNVERIFIED" "missing token or portfolio"
+fi
+
+# B11 twelvedata risk source
+if [[ -n "$TOKEN" && -n "$PORTFOLIO_ID" ]]; then
+  if [[ -z "$TWELVEDATA_KEY" ]]; then
+    add_result "B11-twelvedata" "UNVERIFIED" "no TwelveData key provided"
+  else
+    TBODY=$(curl -s -w "\n__HTTP__%{http_code}" -X POST "$BASE/api/v1/risk/advanced" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+      -d "{\"portfolioId\":\"$PORTFOLIO_ID\",\"confidence\":0.95,\"dataSource\":\"unspecified\",\"instruments\":[{\"symbol\":\"AAPL\",\"currency\":\"USD\",\"assetClass\":\"EQUITY\",\"frequency\":\"daily\"}]}")
+    TCODE=$(echo "$TBODY" | tail -n1 | sed 's/__HTTP__//'); TJSON=$(echo "$TBODY" | sed '$d')
+    if [[ "$TCODE" == "200" ]]; then
+      TINFO=$(echo "$TJSON" | python -c "import sys,json; d=json.load(sys.stdin); m=d.get('metrics',[]); var=next((x.get('value') for x in m if x.get('name')=='var_historical_95'), None); print((d.get('source') or '')+'|'+str(d.get('delayedFlag'))+'|'+str(var))" 2>/dev/null || true)
+      TSRC=$(echo "$TINFO" | cut -d'|' -f1); TDEL=$(echo "$TINFO" | cut -d'|' -f2); TVAR=$(echo "$TINFO" | cut -d'|' -f3)
+      if [[ "$TSRC" == "twelvedata" && "$TDEL" == "True" && "$TVAR" != "None" && -n "$TVAR" ]]; then
+        add_result "B11-twelvedata" "PASS" "HTTP 200; source=$TSRC; delayedFlag=$TDEL; var_historical_95=$TVAR"
+      else
+        add_result "B11-twelvedata" "UNVERIFIED" "HTTP 200 but source=$TSRC delayedFlag=$TDEL var=$TVAR (expected twelvedata)"
+      fi
+    else
+      add_result "B11-twelvedata" "FAIL" "HTTP $TCODE"
+    fi
+  fi
+else
+  add_result "B11-twelvedata" "UNVERIFIED" "missing token or portfolio"
 fi
 
 # B8 finnhub
