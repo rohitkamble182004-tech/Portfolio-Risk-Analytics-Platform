@@ -13,7 +13,7 @@ public sealed class M7AgentTests
     private static AiOptions DefaultOptions(bool freeTier = true) => new()
     {
         Gemini = new GeminiOptions { ApiKey = "test-gemini", Model = "gemini-2.5-flash", FreeTier = freeTier },
-        Groq = new GroqOptions { ApiKey = "test-groq", Model = "llama-3.3-70b-versatile", FreeTier = freeTier },
+        Groq = new GroqOptions { ApiKey = "test-groq", Model = "openai/gpt-oss-120b", FreeTier = freeTier },
         Guards = new AiGuardOptions { MaxOutputTokens = 256, PerUserPerMinute = 100, DailyTokenQuotaPerUser = 100000, TimeoutSeconds = 5, MaxRetries = 1 }
     };
 

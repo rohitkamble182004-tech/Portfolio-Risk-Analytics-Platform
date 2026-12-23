@@ -36,3 +36,10 @@
 4. **Fundamentals feed**: connect licensed fundamentals source or keep feature explicitly unavailable (no fabricated figures).
 5. **Free-tier AI guard**: keep `Ai:*:FreeTier=true` until paid/no-training deployment is approved; real portfolio data must remain blocked under free tier.
 6. **Legal/compliance review**: confirm data redistribution/display rights for all providers before public launch.
+
+## AI provider status (2026-12-23)
+
+| Provider | Model (configured default) | Key status | Live status | Notes |
+|---|---|---|---|---|
+| Groq (light tasks) | `openai/gpt-oss-120b` | Valid (direct `/openai/v1/models` => 200) | **VERIFIED (light task, live)** | Live `/api/v1/ai/ask` (dataScope=`synthetic`, question "any recent news for AAPL?") => HTTP 200, agent=`market_analyst` (Light), provider=`groq`, model=`openai/gpt-oss-120b`, grounded response (no fabricated news; "news feed not configured"). Previous retired default model returned 404 `model_not_found` for this key; replaced with available `openai/gpt-oss-120b`. |
+| Gemini (complex tasks) | `gemini-2.5-flash` | UNVERIFIED (no valid AIza key with confirmed access) | **UNVERIFIED** | Complex tasks fail explicitly when Gemini unavailable; no silent fallback to Groq (confirmed: "what are my biggest risks?" => HTTP 502 + log "AI provider gemini failed for complex task; no silent fallback allowed"). |

@@ -39,3 +39,8 @@ Repeatable scripts that boot the local stack and prove the live wires end to end
 - `FAIL` = broken wire/defect. `UNVERIFIED` = missing credential or external env limitation; not reported as PASS.
 - Default DB name is `portfolio_risk_m8verify` (a clean migrated verification DB). Use `-DbName`/`--db-name` to target another DB.
 - Free-tier guard remains ON; AI/report live checks use `dataScope="synthetic"`.
+
+## AI provider verification status (2026-12-23)
+- **Groq (light tasks):** VERIFIED (live). Key valid (direct `GET /openai/v1/models` => 200). Configured default model set to `openai/gpt-oss-120b` (previous retired default model returned 404 `model_not_found` for this key; `openai/gpt-oss-120b` is present in the model list). Live proof: `POST /api/v1/ai/ask` (dataScope=`synthetic`, "any recent news for AAPL?") => HTTP 200, agent=`market_analyst` (Light), provider=`groq`, model=`openai/gpt-oss-120b`, grounded answer (no fabricated news).
+- **Gemini (complex tasks):** UNVERIFIED. No valid AIza key with access to `gemini-2.5-flash` confirmed. Complex tasks remain Gemini-only (no silent fallback to Groq). Confirmed: "what are my biggest risks?" with no Gemini key => HTTP 502 + log `AI provider gemini failed for complex task; no silent fallback allowed`.
+- **Finnhub:** UNVERIFIED (401 invalid key on quote; candle not performed).

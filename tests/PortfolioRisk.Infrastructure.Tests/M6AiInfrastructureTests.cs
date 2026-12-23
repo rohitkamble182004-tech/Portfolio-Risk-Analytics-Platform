@@ -13,7 +13,7 @@ public sealed class M6AiInfrastructureTests
     private static AiOptions DefaultOptions(bool freeTier = true) => new()
     {
         Gemini = new GeminiOptions { ApiKey = "test-gemini", Model = "gemini-2.5-flash", FreeTier = freeTier },
-        Groq = new GroqOptions { ApiKey = "test-groq", Model = "llama-3.3-70b-versatile", FreeTier = freeTier },
+        Groq = new GroqOptions { ApiKey = "test-groq", Model = "openai/gpt-oss-120b", FreeTier = freeTier },
         Guards = new AiGuardOptions { MaxOutputTokens = 256, PerUserPerMinute = 100, DailyTokenQuotaPerUser = 100000, TimeoutSeconds = 5, MaxRetries = 1 }
     };
 
@@ -30,7 +30,7 @@ public sealed class M6AiInfrastructureTests
     public async Task Router_sends_complex_to_gemini_and_light_to_groq()
     {
         var gemini = FakeProvider("gemini", (_, _) => Task.FromResult(new AiCompletionResult("gemini", "gemini-2.5-flash", "G", new AiUsage(1, 1, 0), TimeSpan.FromMilliseconds(1), false)));
-        var groq = FakeProvider("groq", (_, _) => Task.FromResult(new AiCompletionResult("groq", "llama-3.3-70b-versatile", "Q", new AiUsage(1, 1, 0), TimeSpan.FromMilliseconds(1), false)));
+        var groq = FakeProvider("groq", (_, _) => Task.FromResult(new AiCompletionResult("groq", "openai/gpt-oss-120b", "Q", new AiUsage(1, 1, 0), TimeSpan.FromMilliseconds(1), false)));
         var router = new AiProviderRouter(new[] { gemini, groq }, new DefaultFallbackPolicy(), NullLogger<AiProviderRouter>.Instance);
 
         var complex = await router.CompleteAsync(new AiCompletionRequest(AiTaskKind.Complex, [new AiMessage("user", "explain risk")], true));
@@ -63,7 +63,7 @@ public sealed class M6AiInfrastructureTests
         // Eligible fallback path: Gemini primary fails on a light task only when router is configured that way.
         // Use router directly with providers to prove Gemini-timeout->Groq fallback is allowed by policy for non-complex.
         var gemini = FakeProvider("gemini", (_, _) => throw new TimeoutException("gemini timeout"));
-        var groq = FakeProvider("groq", (_, _) => Task.FromResult(new AiCompletionResult("groq", "llama-3.3-70b-versatile", "ok", new AiUsage(1, 1, 0), TimeSpan.FromMilliseconds(1), false)));
+        var groq = FakeProvider("groq", (_, _) => Task.FromResult(new AiCompletionResult("groq", "openai/gpt-oss-120b", "ok", new AiUsage(1, 1, 0), TimeSpan.FromMilliseconds(1), false)));
         var policy = new DefaultFallbackPolicy();
         policy.CanFallback(AiTaskKind.Light).Should().BeTrue();
         policy.CanFallback(AiTaskKind.Complex).Should().BeFalse();
@@ -82,7 +82,7 @@ public sealed class M6AiInfrastructureTests
     public async Task Complex_task_failure_is_explicit_and_never_silently_routes_to_groq()
     {
         var gemini = FakeProvider("gemini", (_, _) => throw new TimeoutException("gemini down"));
-        var groq = FakeProvider("groq", (_, _) => Task.FromResult(new AiCompletionResult("groq", "llama-3.3-70b-versatile", "should not be used", new AiUsage(1, 1, 0), TimeSpan.FromMilliseconds(1), false)));
+        var groq = FakeProvider("groq", (_, _) => Task.FromResult(new AiCompletionResult("groq", "openai/gpt-oss-120b", "should not be used", new AiUsage(1, 1, 0), TimeSpan.FromMilliseconds(1), false)));
         var router = new AiProviderRouter(new[] { gemini, groq }, new DefaultFallbackPolicy(), NullLogger<AiProviderRouter>.Instance);
 
         var act = () => router.CompleteAsync(new AiCompletionRequest(AiTaskKind.Complex, [new AiMessage("user", "explain my risk")], true));

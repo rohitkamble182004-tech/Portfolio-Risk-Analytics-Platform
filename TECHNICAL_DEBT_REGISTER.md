@@ -72,7 +72,7 @@
 - **Actual problem:** Target AI-assisted recommendation/explanation feature is entirely absent.
 - **Root cause:** Sequencing placed AI after backend/strangler stabilization.
 - **Business impact:** Product cannot meet roadmap target; any ad-hoc future integration risks leaking PII/secrets or overriding deterministic calculations.
-- **Proposed fix:** Add deterministic recommendation facts first, then feature-flagged Gemini `gemini-2.5-flash` primary / Groq `llama-3.3-70b-versatile` fallback with strict JSON schema, redaction, provider/model/prompt versions, timeouts/circuit breaker and honest "AI unavailable" fallback. LLM must never mutate portfolios or replace VaR/CVaR/Monte Carlo.
+- **Proposed fix:** Add deterministic recommendation facts first, then feature-flagged Gemini `gemini-2.5-flash` primary / Groq `openai/gpt-oss-120b` fallback with strict JSON schema, redaction, provider/model/prompt versions, timeouts/circuit breaker and honest "AI unavailable" fallback. LLM must never mutate portfolios or replace VaR/CVaR/Monte Carlo.
 - **Files affected:** New AI provider/service/controllers/tests and `AI_READINESS_AUDIT.md`; no existing numeric code to rewrite.
 - **Dependencies:** M5/M6; provider keys/privacy review; schema fixtures.
 - **Risk:** Medium (missing feature), high if implemented without safeguards.
