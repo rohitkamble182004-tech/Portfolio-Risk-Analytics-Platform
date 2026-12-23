@@ -33,6 +33,7 @@ builder.Services.AddPortfolioRiskHealthChecks(builder.Configuration);
 builder.Services.AddRiskEngineGrpcClient(builder.Configuration);
 builder.Services.AddPortfolioRiskOpenTelemetry(builder.Configuration);
 builder.Services.AddPortfolioRiskAi(builder.Configuration);
+builder.Services.AddMarketDataServices(builder.Configuration);
 
 // CORS only from explicit configuration. No wildcard + credentials. No cookie auth in Phase 2.
 var allowedOrigins = ReadAllowedOrigins(builder.Configuration);

@@ -6,10 +6,10 @@
 - Legacy Phase-2 analytics (`backend/app/analytics/*`, wrapped by `python-risk-engine/app/adapters/legacy_analytics_adapter.py`) remain unchanged for backward compatibility.
 
 ## Data source decision (recorded)
-- **Finnhub candle verification:** NOT VERIFIED (no `FINNHUB_API_KEY` present in the execution environment; no live 200 candle response was observed in this session).
-- **M3 evidence:** capability registry seeded in M3 records Finnhub free tier as supporting US-EQUITY quotes + daily candles (and crypto quote-only). This is registry metadata, not a live verification.
-- **Decision applied (conservative):** history = `yfinance` (already wired in legacy market-data path) for now; Finnhub is the intended primary quote/candle source when a key is configured and a 200 candle response is verified. Tiingo is not wired.
-- **Fallback:** yfinance for historical prices; synthetic data is never used for approved calculations (fail closed per existing guard).
+- **Finnhub quote verification:** NOT VERIFIED in this environment (key returned 401 `Please use an API key.` in live check). Finnhub free tier supports `/quote` (and news) once a valid key is configured.
+- **Finnhub candle history:** **NOT VIABLE on Finnhub free tier** — `/stock/candle` is premium (expected 403 on free plan). M3 capability-registry metadata that implied free candle support is superseded by this live plan constraint.
+- **Decision applied (conservative):** history/candles = `yfinance` (beta fallback, already wired) until a licensed candle feed or paid Finnhub plan is configured and verified (200). Quotes = Finnhub when a valid key is verified (200), otherwise fallback labeled `yfinance (beta)` / unavailable.
+- **Fallback:** yfinance for historical prices; synthetic data is never used for approved calculations (fail closed per existing guard). Every metric/response must carry the actual `data_source` used (never a blanket "finnhub").
 - **Provenance:** every metric result carries `data_source`, `data_window_start/end`, `frequency`, `currency`, `annualization`, and `inputs_hash`.
 
 ## Input contract (price series)
