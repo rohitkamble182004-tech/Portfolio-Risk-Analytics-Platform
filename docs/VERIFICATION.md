@@ -44,6 +44,28 @@ Repeatable scripts that boot the local stack and prove the live wires end to end
 - **Groq (light tasks):** VERIFIED (live). Key valid (direct `GET /openai/v1/models` => 200). Configured default model set to `openai/gpt-oss-120b` (previous retired default model returned 404 `model_not_found` for this key; `openai/gpt-oss-120b` is present in the model list). Live proof: `POST /api/v1/ai/ask` (dataScope=`synthetic`, "any recent news for AAPL?") => HTTP 200, agent=`market_analyst` (Light), provider=`groq`, model=`openai/gpt-oss-120b`, grounded answer (no fabricated news).
 - **Gemini (complex tasks):** VERIFIED (2026-12-23). Configured default model updated to `gemini-flash-lite-latest` (verified working for the provided key). Live `/api/v1/ai/ask` ("what are my biggest risks?", synthetic) => HTTP 200, agent=`portfolio_intelligence`, provider=`gemini`, model=`gemini-flash-lite-latest`, grounded answer citing tool-derived VaR/concentration/risk-unavailable reason. Key/model evidence (env-only key, not stored): `gemini-2.5-flash` generateContent => 404 "not available to new users" for this key (model is listed but not usable); `gemini-flash-lite-latest` => 200. Runtime Gemini-only 404 fallback verified: configured `gemini-2.5-flash` => warning `Gemini model gemini-2.5-flash unavailable (404); retrying once with Flash fallback gemini-flash-lite-latest` then HTTP 200. Complex tasks remain Gemini-only (no silent fallback to Groq).
 
+## Full wiring script run (2026-12-23, env-only keys; tokens redacted)
+
+Command: `scripts/verify-wiring.ps1` with Gemini/Finnhub/TwelveData/DB keys provided; `-HistoryProvider twelvedata`; Groq key not present in shell env (`Ai__Groq__ApiKey` unset) so B10 could not be executed in this run.
+
+| Block | Status | Detail |
+|---|---|---|
+| B0-docker | PASS | docker ps ok; containers=3 |
+| B1-python | PASS | risk_engine_started (0.0.0.0:50051) |
+| B3-api-start | PASS | Now listening on: http://127.0.0.1:5280 |
+| B4-auth | PASS | registered user and obtained JWT (token redacted) |
+| B4-portfolio | PASS | portfolio created |
+| B5-risk-advanced | PASS | HTTP 200; metrics=32; var_historical_95=0.08628264942507619 |
+| B6-ai-ask | PASS | HTTP 200; agent=portfolio_intelligence; provider=gemini; model=gemini-flash-lite-latest |
+| B7-ai-report | PASS | HTTP 200; bytes=854; kind=markdown |
+| B10-groq | UNVERIFIED | no Groq key provided (Ai__Groq__ApiKey not set in this shell) |
+| B11-twelvedata | PASS | HTTP 200; source=twelvedata; delayedFlag=True; var_historical_95=0.021100869386680984 |
+| B8-finnhub | PASS | HTTP 200; AAPL c=341.54 |
+| B9-cleanup | PASS | stopped script-started API/Python processes (if any) |
+
+**TOTAL: PASS=11 UNVERIFIED=1 (B10 Groq key missing in env) FAIL=0** (exit 0).  
+B10 Groq was previously VERIFIED live (2026-12-23): `POST /api/v1/ai/ask` "any recent news for AAPL?" => HTTP 200, `agent=market_analyst`, `provider=groq`, `model=openai/gpt-oss-120b`, grounded response. Re-run with `-GroqKey $env:Ai__Groq__ApiKey` to flip B10 to PASS.
+
 ## Golden demo (live, 2026-12-23, env-only keys)
 
 - DB cleanup (step 1): deleted 60 synthetic polluted AAPL `daily_prices` rows (`2026-10-24..2026-12-22`, linear 206.0→200.1). Remaining AAPL rows: 40 (2024-01-02..2024-02-28), outside the 365-day window.
