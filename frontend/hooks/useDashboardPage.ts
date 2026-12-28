@@ -80,18 +80,25 @@ export function useDashboardPage() {
                 const { apiClient } = await import("../services/apiClient");
                 const adv: any = await apiClient.post("/risk/advanced", {
                   portfolioId: portfolio.id,
-                  lookbackDays: 252,
+                  window: "1Y",
+                  frequency: "daily",
                   confidence: 0.95,
-                  horizonDays: 1,
-                  riskFreeRate: 0.03,
-                  source: "yfinance",
                   benchmark: "SPY",
-                  positions: positions.map((p: any) => ({
+                  baseCurrency: "USD",
+                  riskFreeRate: 0.02,
+                  horizonDays: 1,
+                  missingDataPolicy: "REJECT",
+                  monteCarloSeed: 42,
+                  monteCarloPaths: 10000,
+                  dataSource: "yfinance",
+                  instruments: positions.map((p: any) => ({
                     symbol: p.symbol,
-                    assetClass: "equity",
-                    quantity: 1,
-                    currentPrice: safeNumber(p.marketValue),
-                    costBasis: safeNumber(p.marketValue),
+                    currency: "USD",
+                    assetClass: "EQUITY",
+                    frequency: "daily",
+                    adjustmentType: "NONE",
+                    prices: [],
+                    timestamps: [],
                   })),
                 });
                 const varMetric = (adv?.metrics || []).find((m: any) => m.name === "var_historical_95" && m.status === "ok" && Number.isFinite(m.value));
