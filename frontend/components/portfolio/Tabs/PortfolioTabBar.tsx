@@ -6,6 +6,7 @@ const TABS: { key: PortfolioPageTab; label: string }[] = [
   { key: "risk", label: "Risk Analysis" },
   { key: "allocation", label: "Allocation" },
   { key: "performance", label: "Performance" },
+  { key: "transactions", label: "Transactions" },
 ];
 
 export function PortfolioTabBar({

@@ -13,6 +13,7 @@ import { HoldingsTabContent } from "../components/portfolio/Tabs/HoldingsTabCont
 import { RiskTabContent } from "../components/portfolio/Tabs/RiskTabContent";
 import { AllocationTabContent } from "../components/portfolio/Tabs/AllocationTabContent";
 import { PerformanceTabContent } from "../components/portfolio/Tabs/PerformanceTabContent";
+import { TransactionsTabContent } from "../components/portfolio/Tabs/TransactionsTabContent";
 import { AiInsightsPanel } from "../components/portfolio/AiInsightsPanel";
 import { NewPortfolioPanel } from "../components/portfolio/Dialogs/NewPortfolioPanel";
 import { AddHoldingPanel } from "../components/portfolio/Dialogs/AddHoldingPanel";
@@ -159,7 +160,9 @@ const PortfolioPage: NextPage = () => {
 
             {tab === "allocation" && <AllocationTabContent portfolio={portfolio} />}
 
-            {tab === "performance" && <PerformanceTabContent />}
+            {tab === "performance" && <PerformanceTabContent portfolioId={portfolio.id} />}
+
+            {tab === "transactions" && <TransactionsTabContent portfolioId={portfolio.id} />}
 
             <div style={{marginTop:24, background:'var(--bg-surface,#fff)', border:'1px solid var(--border,#d0d7de)', borderRadius:12, padding:20}}>
               <h3 style={{marginTop:0}}>Transactions</h3>

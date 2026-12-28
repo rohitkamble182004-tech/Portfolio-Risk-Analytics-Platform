@@ -4,7 +4,7 @@ import { usePortfolio, usePortfolioMutations } from "./usePortfolio";
 import { useRiskMetrics } from "./useRiskMetrics";
 import { safeNumber } from "../utils/dataAdapter";
 
-export type PortfolioPageTab = "holdings" | "risk" | "allocation" | "performance";
+export type PortfolioPageTab = "holdings" | "risk" | "allocation" | "performance" | "transactions";
 
 export function usePortfolioPage() {
   const router = useRouter();

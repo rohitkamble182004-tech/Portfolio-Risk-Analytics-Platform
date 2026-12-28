@@ -25,6 +25,7 @@ public sealed partial class PortfolioRiskDbContext(
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<global::PortfolioRisk.Domain.Security> Securities => Set<global::PortfolioRisk.Domain.Security>();
     public DbSet<DailyPrice> DailyPrices => Set<DailyPrice>();
+    public DbSet<PortfolioTransaction> PortfolioTransactions => Set<PortfolioTransaction>();
 
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<User> Users => Set<User>();
@@ -125,6 +126,28 @@ public sealed partial class PortfolioRiskDbContext(
             entity.Property(e => e.AdjClose).HasColumnName("adj_close").HasColumnType("double precision");
             entity.HasOne(e => e.Security).WithMany(s => s.Prices).HasForeignKey(e => e.Ticker).OnDelete(DeleteBehavior.Cascade).HasConstraintName("daily_prices_ticker_fkey");
             entity.HasIndex(e => new { e.Ticker, e.Date }).IsUnique().HasDatabaseName("daily_prices_ticker_date_key");
+        });
+
+        modelBuilder.Entity<PortfolioTransaction>(entity =>
+        {
+            entity.ToTable("portfolio_transactions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id").HasColumnType("uuid");
+            entity.Property(e => e.PortfolioId).HasColumnName("portfolio_id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.OrganizationId).HasColumnName("organization_id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.Ticker).HasColumnName("ticker").HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Side).HasColumnName("side").HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Quantity).HasColumnName("quantity").HasColumnType("numeric(18,8)").IsRequired();
+            entity.Property(e => e.Price).HasColumnName("price").HasColumnType("numeric(18,8)").IsRequired();
+            entity.Property(e => e.Fees).HasColumnName("fees").HasColumnType("numeric(18,8)").IsRequired();
+            entity.Property(e => e.TradeDate).HasColumnName("trade_date").HasColumnType("date").IsRequired();
+            entity.Property(e => e.Notes).HasColumnName("notes").HasMaxLength(500);
+            entity.Property(e => e.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            entity.Property(e => e.IsDeleted).HasColumnName("is_deleted").IsRequired();
+            entity.Property(e => e.DeletedAtUtc).HasColumnName("deleted_at_utc");
+            entity.HasOne<Portfolio>().WithMany().HasForeignKey(e => e.PortfolioId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(e => new { e.OrganizationId, e.PortfolioId, e.TradeDate }).HasDatabaseName("ix_portfolio_transactions_org_portfolio_date");
+            entity.HasIndex(e => e.PortfolioId).HasDatabaseName("ix_portfolio_transactions_portfolio_id");
         });
     }
 

@@ -1881,6 +1881,77 @@ namespace PortfolioRisk.Infrastructure.Persistence.Migrations
                     b.ToTable("portfolios", (string)null);
                 });
 
+            modelBuilder.Entity("PortfolioRisk.Domain.PortfolioTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<decimal>("Fees")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("fees");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("PortfolioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("portfolio_id");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("price");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Side")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("side");
+
+                    b.Property<string>("Ticker")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ticker");
+
+                    b.Property<DateOnly>("TradeDate")
+                        .HasColumnType("date")
+                        .HasColumnName("trade_date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PortfolioId")
+                        .HasDatabaseName("ix_portfolio_transactions_portfolio_id");
+
+                    b.HasIndex("OrganizationId", "PortfolioId", "TradeDate")
+                        .HasDatabaseName("ix_portfolio_transactions_org_portfolio_date");
+
+                    b.ToTable("portfolio_transactions", (string)null);
+                });
+
             modelBuilder.Entity("PortfolioRisk.Domain.RiskCalculation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3055,6 +3126,15 @@ namespace PortfolioRisk.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_portfolios_organizations_OrganizationId");
+                });
+
+            modelBuilder.Entity("PortfolioRisk.Domain.PortfolioTransaction", b =>
+                {
+                    b.HasOne("PortfolioRisk.Domain.Portfolio", null)
+                        .WithMany()
+                        .HasForeignKey("PortfolioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PortfolioRisk.Domain.RiskCalculation", b =>
