@@ -43,13 +43,16 @@ export function AiInsightsPanel({ portfolioId }: { portfolioId: string }) {
       const blob = await apiClient.postBlob?.("/ai/report", { portfolioId, dataScope: "synthetic" });
       // fallback: use fetch directly if apiClient has no postBlob
       if (!blob) {
-        const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+        const token = typeof window !== "undefined" ? localStorage.getItem("risklens_token") : null;
         const res = await fetch((process.env.NEXT_PUBLIC_API_BASE_URL ?? "") + "/ai/report", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({ portfolioId, dataScope: "synthetic" }),
         });
-        if (!res.ok) throw new Error(`Report failed (${res.status})`);
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(`Report failed (${res.status})${txt ? ": " + txt.slice(0, 120) : ""}`);
+        }
         const b = await res.blob();
         const url = URL.createObjectURL(b);
         const a = document.createElement("a");

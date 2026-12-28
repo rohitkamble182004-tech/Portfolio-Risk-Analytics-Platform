@@ -14,8 +14,12 @@ export function MarketTickerBar() {
   return (
     <div className="ticker-bar">
       <div className="ticker-bar__inner">
+        <div className="ticker-bar__item" style={{ opacity: 0.75 }}>
+          <span className="ticker-bar__label" style={{ fontWeight: 600 }}>Market snapshot</span>
+          <span className="ticker-bar__val" style={{ fontSize: 12 }}>Demo (not live)</span>
+        </div>
         {MARKET_TICKERS.map((t) => (
-          <div key={t.label} className="ticker-bar__item">
+          <div key={t.label} className="ticker-bar__item" style={{ opacity: 0.75 }}>
             <span className="ticker-bar__label">{t.label}</span>
             <span className="ticker-bar__val">{t.val}</span>
             <span
