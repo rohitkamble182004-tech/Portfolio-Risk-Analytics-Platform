@@ -27,7 +27,7 @@ public class FinnhubProvider : IMarketDataProvider, IHistoricalDataProvider, IFu
         _logger = logger;
         _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Max(1, _options.TimeoutSeconds)) };
         if (_http.BaseAddress is null)
-            _http.BaseAddress = new Uri(_options.BaseUrl.TrimEnd('/'), UriKind.Absolute);
+            _http.BaseAddress = new Uri(_options.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
     }
 
     public Task<QuoteDto> GetQuoteAsync(string symbol, CancellationToken cancellationToken = default)
@@ -43,10 +43,13 @@ public class FinnhubProvider : IMarketDataProvider, IHistoricalDataProvider, IFu
         try
         {
             using var response = await _http.GetAsync(BuildUrl("/quote", ("symbol", symbol)), cancellationToken).ConfigureAwait(false);
-            var status = await ClassifyAsync(response, cancellationToken).ConfigureAwait(false);
+            var body = await SafeReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
+            var status = ClassifyFromBody(response.StatusCode, body);
+            if (status == FinnhubCallStatus.InvalidKey) LogInvalidKeyOnce();
+
             if (status == FinnhubCallStatus.Ok)
             {
-                var price = await TryReadQuotePriceAsync(response, cancellationToken).ConfigureAwait(false);
+                var price = TryReadQuotePriceFromBody(body);
                 if (price is > 0)
                 {
                     return new QuoteDto
@@ -199,41 +202,37 @@ public class FinnhubProvider : IMarketDataProvider, IHistoricalDataProvider, IFu
             parts.Add($"{Uri.EscapeDataString(key)}={Uri.EscapeDataString(value)}");
         parts.Add($"token={Uri.EscapeDataString(_options.ApiKey ?? string.Empty)}");
         var q = string.Join("&", parts);
-        return path.StartsWith("/") ? $"{path}?{q}" : $"/{path}?{q}";
+        var relative = path.TrimStart('/'); // keep BaseAddress path (e.g. /api/v1/)
+        return $"{relative}?{q}";
     }
 
-    private async Task<FinnhubCallStatus> ClassifyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private FinnhubCallStatus ClassifyFromBody(HttpStatusCode statusCode, string body)
     {
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            LogInvalidKeyOnce();
+        if (statusCode == HttpStatusCode.Unauthorized)
             return FinnhubCallStatus.InvalidKey;
-        }
-        if (response.StatusCode == (HttpStatusCode)429)
+        if (statusCode == (HttpStatusCode)429)
             return FinnhubCallStatus.RateLimited;
-        if (response.StatusCode == HttpStatusCode.Forbidden)
-        {
-            // Finnhub uses 403 for premium/plan-gated endpoints (e.g. candles on free plan).
+        if (statusCode == HttpStatusCode.Forbidden)
             return FinnhubCallStatus.PremiumRequired;
-        }
-        if (response.IsSuccessStatusCode)
+        if ((int)statusCode >= 200 && (int)statusCode < 300)
         {
-            // Finnhub sometimes returns 200 with {"error":"..."} or {"s":"no_data"}
-            var body = await SafeReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
             if (body.Contains("\"error\"", StringComparison.OrdinalIgnoreCase) && body.Contains("api key", StringComparison.OrdinalIgnoreCase))
-            {
-                LogInvalidKeyOnce();
                 return FinnhubCallStatus.InvalidKey;
-            }
             if (body.Contains("\"s\":\"no_data\"", StringComparison.OrdinalIgnoreCase))
                 return FinnhubCallStatus.Unavailable;
             return FinnhubCallStatus.Ok;
         }
-
-        var errBody = await SafeReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
-        if (errBody.Contains("premium", StringComparison.OrdinalIgnoreCase))
+        if (body.Contains("premium", StringComparison.OrdinalIgnoreCase))
             return FinnhubCallStatus.PremiumRequired;
         return FinnhubCallStatus.Unavailable;
+    }
+
+    private async Task<FinnhubCallStatus> ClassifyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var body = await SafeReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
+        var status = ClassifyFromBody(response.StatusCode, body);
+        if (status == FinnhubCallStatus.InvalidKey) LogInvalidKeyOnce();
+        return status;
     }
 
     private static async Task<string> SafeReadBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
@@ -248,13 +247,24 @@ public class FinnhubProvider : IMarketDataProvider, IHistoricalDataProvider, IFu
             _logger.LogWarning("Finnhub key INVALID; disabling Finnhub calls for this run and falling back to yfinance beta");
     }
 
+    private static decimal? TryReadQuotePriceFromBody(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("c", out var c) && c.TryGetDecimal(out var price) && price > 0)
+                return price;
+        }
+        catch { /* degrade gracefully */ }
+        return null;
+    }
+
     private static async Task<decimal?> TryReadQuotePriceAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         try
         {
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
-            if (doc.RootElement.TryGetProperty("c", out var c) && c.TryGetDecimal(out var price) && price > 0)
-                return price;
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return TryReadQuotePriceFromBody(body);
         }
         catch { /* degrade gracefully */ }
         return null;

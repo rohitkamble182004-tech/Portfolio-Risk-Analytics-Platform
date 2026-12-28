@@ -49,9 +49,9 @@ export function useDashboardPage() {
 
           try {
             const { riskApi } = await import("../services/riskApi");
-            const totalValue = positions.reduce((sum, p) => sum + safeNumber(p.marketValue), 0);
-            const weights = positions.map((p) => safeNumber(p.marketValue) / totalValue);
-            const tickers = positions.map((p) => p.symbol);
+            const totalValue = positions.reduce((sum: number, p: any) => sum + safeNumber(p.marketValue), 0);
+            const weights = positions.map((p: any) => safeNumber(p.marketValue) / totalValue);
+            const tickers = positions.map((p: any) => p.symbol);
 
             const metrics = await riskApi.getMetrics({
               portfolioId: portfolio.id,
@@ -64,12 +64,49 @@ export function useDashboardPage() {
               portfolio_value: totalValue,
             });
 
-            if (metrics?.var?.varDollar) {
+            let addedVar = false;
+            if (metrics?.var?.varDollar != null && Number.isFinite(metrics.var.varDollar) && metrics.var.varDollar > 0) {
               totalVarDollar += safeNumber(metrics.var.varDollar);
+              addedVar = true;
             }
             if (metrics?.sharpeRatio != null && Number.isFinite(metrics.sharpeRatio)) {
               totalSharpe += metrics.sharpeRatio;
               sharpeCount++;
+            }
+
+            // Fallback to authoritative M4 advanced engine when basic VaR is missing/zero
+            if (!addedVar) {
+              try {
+                const { apiClient } = await import("../services/apiClient");
+                const adv: any = await apiClient.post("/risk/advanced", {
+                  portfolioId: portfolio.id,
+                  lookbackDays: 252,
+                  confidence: 0.95,
+                  horizonDays: 1,
+                  riskFreeRate: 0.03,
+                  source: "yfinance",
+                  benchmark: "SPY",
+                  positions: positions.map((p: any) => ({
+                    symbol: p.symbol,
+                    assetClass: "equity",
+                    quantity: 1,
+                    currentPrice: safeNumber(p.marketValue),
+                    costBasis: safeNumber(p.marketValue),
+                  })),
+                });
+                const varMetric = (adv?.metrics || []).find((m: any) => m.name === "var_historical_95" && m.status === "ok" && Number.isFinite(m.value));
+                if (varMetric) {
+                  totalVarDollar += Number(varMetric.value) * totalValue;
+                  addedVar = true;
+                }
+                const sharpeMetric = (adv?.metrics || []).find((m: any) => m.name === "sharpe_ratio" && m.status === "ok" && Number.isFinite(m.value));
+                if (sharpeMetric && !(metrics?.sharpeRatio != null && Number.isFinite(metrics.sharpeRatio))) {
+                  totalSharpe += Number(sharpeMetric.value);
+                  sharpeCount++;
+                }
+              } catch (advErr) {
+                console.warn(`Advanced risk fallback failed for ${portfolio.name}:`, advErr);
+              }
             }
           } catch (err) {
             console.warn(`Failed to fetch risk for ${portfolio.name}:`, err);
