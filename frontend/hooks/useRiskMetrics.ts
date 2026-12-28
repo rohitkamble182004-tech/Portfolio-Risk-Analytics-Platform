@@ -11,7 +11,14 @@ interface Position {
   marketValue: number;
 }
 
-export function useRiskMetrics(portfolioId: string | null, positions: Position[]) {
+export function useRiskMetrics(
+  portfolioId: string | null,
+  positions: Position[],
+  opts?: { method?: "historical" | "parametric" | "monte_carlo"; confidenceLevel?: number; timeHorizon?: number }
+) {
+  const method = opts?.method ?? "historical";
+  const confidenceLevel = opts?.confidenceLevel ?? 0.95;
+  const timeHorizon = opts?.timeHorizon ?? 1;
   const [metrics, setMetrics] = useState<RiskMetrics | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +27,7 @@ export function useRiskMetrics(portfolioId: string | null, positions: Position[]
 
   const fetch = useCallback(async () => {
     // Prevent duplicate fetches with same data
-    const fetchKey = `${portfolioId}-${positions.length}`;
+    const fetchKey = `${portfolioId}-${positions.length}-${method}-${confidenceLevel}-${timeHorizon}`;
     if (fetchKey === lastFetchRef.current && fetchCountRef.current > 0) {
       return;
     }
@@ -102,15 +109,15 @@ export function useRiskMetrics(portfolioId: string | null, positions: Position[]
     setIsLoading(true);
 
     try {
-      // Fetch risk metrics - use "historical" method
+      // Fetch risk metrics using selected method (no silent substitution)
       const metricsResult = await riskApi.getMetrics({
         portfolioId,
         tickers,
         weights,
         lookback_days: 252,
-        confidence_level: 0.95,
-        time_horizon: 1,
-        method: "historical",
+        confidence_level: confidenceLevel,
+        time_horizon: timeHorizon,
+        method,
         portfolio_value: totalValue,
       });
 
@@ -133,7 +140,7 @@ export function useRiskMetrics(portfolioId: string | null, positions: Position[]
     } finally {
       setIsLoading(false);
     }
-  }, [portfolioId, positions]);
+  }, [portfolioId, positions, method, confidenceLevel, timeHorizon]);
 
   useEffect(() => {
     // Debounce fetch to avoid rapid re-renders

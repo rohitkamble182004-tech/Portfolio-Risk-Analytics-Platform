@@ -6,7 +6,7 @@ import type { RiskMetrics, RiskRequest } from "../types/risk";
 export const riskApi = {
   /**
    * Get risk metrics for a portfolio
-   * Supports: "historical" (default) or "parametric"
+   * Supports: "historical" (default), "parametric", "monte_carlo" 
    */
   getMetrics(params: {
     portfolioId: string;
@@ -15,7 +15,7 @@ export const riskApi = {
     lookback_days?: number;
     confidence_level?: number;
     time_horizon?: number;
-    method?: "historical" | "parametric";
+    method?: "historical" | "parametric" | "monte_carlo";
     portfolio_value?: number;
   }): Promise<RiskMetrics> {
     // Validate inputs

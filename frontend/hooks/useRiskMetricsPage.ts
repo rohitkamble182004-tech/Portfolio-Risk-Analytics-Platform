@@ -12,7 +12,10 @@ export function useRiskMetricsPage() {
 
   const { portfolios, isLoading: portfoliosLoading } = usePortfolioList();
   const [selectedId, setSelectedId] = useState<string | null>(portfolioId);
-  const [method, setMethod] = useState<string>("historical");
+  const [method, setMethod] = useState<"historical" | "parametric" | "monte_carlo">("historical");
+  const onMethodChange = (m: string) => {
+    if (m === "historical" || m === "parametric" || m === "monte_carlo") setMethod(m);
+  };
   const [confidence, setConfidence] = useState<number>(0.95);
   const [horizon, setHorizon] = useState<number>(1);
   const [methods, setMethods] = useState<{ id: string; description: string }[]>([]);
@@ -31,7 +34,7 @@ export function useRiskMetricsPage() {
     isLoading: riskLoading,
     error: riskError,
     refresh,
-  } = useRiskMetrics(selectedId, riskPositions);
+  } = useRiskMetrics(selectedId, riskPositions, { method, confidenceLevel: confidence, timeHorizon: horizon });
 
   const advanced = useAdvancedRisk({
     portfolioId: selectedId,
@@ -62,7 +65,7 @@ export function useRiskMetricsPage() {
     selectedId,
     setSelectedId,
     method,
-    setMethod,
+    setMethod: onMethodChange,
     confidence,
     setConfidence,
     horizon,

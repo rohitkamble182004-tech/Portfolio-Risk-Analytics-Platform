@@ -6,7 +6,7 @@ export interface RiskRequest {
   lookback_days?: number;
   confidence_level?: number;
   time_horizon?: number;
-  method?: "historical" | "parametric";  // Monte Carlo is not supported here
+  method?: "historical" | "parametric" | "monte_carlo";
   portfolio_value: number;
 }
 
