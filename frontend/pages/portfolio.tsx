@@ -131,6 +131,8 @@ const PortfolioPage: NextPage = () => {
 
             <PortfolioStatGrid portfolio={portfolio} metrics={metrics} fmt={fmt} />
 
+            <AiInsightsPanel portfolioId={portfolio.id} />
+
             {showAddHolding && (
               <AddHoldingPanel
                 onSubmit={handleAddHolding}
@@ -158,8 +160,6 @@ const PortfolioPage: NextPage = () => {
             {tab === "allocation" && <AllocationTabContent portfolio={portfolio} />}
 
             {tab === "performance" && <PerformanceTabContent />}
-
-            <AiInsightsPanel portfolioId={portfolio.id} />
 
             <div style={{marginTop:24, background:'var(--bg-surface,#fff)', border:'1px solid var(--border,#d0d7de)', borderRadius:12, padding:20}}>
               <h3 style={{marginTop:0}}>Transactions</h3>

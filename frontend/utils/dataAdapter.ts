@@ -8,6 +8,7 @@
 export interface NormalizedHolding {
   id: string;
   ticker: string;
+  name: string;
   quantity: number;
   avgCost: number;
   assetClass: string;
@@ -100,6 +101,7 @@ export function normalizeHolding(holding: any): NormalizedHolding {
   return {
     id: safeString(holding.id),
     ticker: safeString(holding.ticker),
+    name: safeString(holding.name || holding.ticker),
     quantity: safeNumber(holding.quantity),
     avgCost: safeNumber(holding.avgCost),
     assetClass: safeString(holding.assetClass),
