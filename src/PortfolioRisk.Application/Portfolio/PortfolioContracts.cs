@@ -20,7 +20,8 @@ public sealed record HoldingOut(
     decimal MarketValue = 0m,
     decimal Weight = 0m,
     decimal GainLoss = 0m,
-    decimal GainLossPct = 0m);
+    decimal GainLossPct = 0m,
+    string Name = "");
 
 public sealed record PortfolioOut(
     Guid Id,

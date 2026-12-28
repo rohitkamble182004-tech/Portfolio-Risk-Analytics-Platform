@@ -338,7 +338,8 @@ public sealed class PortfolioApplicationService(
                 marketValue,
                 Weight: 0m,
                 GainLoss: gainLoss,
-                GainLossPct: gainLossPct));
+                GainLossPct: gainLossPct,
+                Name: holding.Ticker));
         }
 
         var totalMarketValue = holdingsOut.Sum(h => h.MarketValue);

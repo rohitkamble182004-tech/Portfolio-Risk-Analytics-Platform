@@ -47,8 +47,11 @@ export function PortfolioStatGrid({
             ? fmt(metrics.var.varDollar)
             : "—"}
         </div>
-        {metrics?.var && metrics.var.varPct != null && Number.isFinite(metrics.var.varPct) && (
-          <div className="stat-card__sub">{(metrics.var.varPct * 100).toFixed(2)}% of NAV</div>
+        {metrics?.var && Number.isFinite(metrics.var.varDollar) && metrics.var.varDollar > 0 && metrics.var.varPct != null && Number.isFinite(metrics.var.varPct) && (
+          <div className="stat-card__sub">{Math.abs(metrics.var.varPct * 100).toFixed(2)}% of NAV</div>
+        )}
+        {(!metrics?.var || !Number.isFinite(metrics.var?.varDollar) || metrics.var.varDollar <= 0) && (
+          <div className="stat-card__sub">Run risk analysis</div>
         )}
       </div>
       <div className="stat-card stat-card--highlight">

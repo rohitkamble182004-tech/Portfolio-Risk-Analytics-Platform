@@ -13,6 +13,7 @@ import { HoldingsTabContent } from "../components/portfolio/Tabs/HoldingsTabCont
 import { RiskTabContent } from "../components/portfolio/Tabs/RiskTabContent";
 import { AllocationTabContent } from "../components/portfolio/Tabs/AllocationTabContent";
 import { PerformanceTabContent } from "../components/portfolio/Tabs/PerformanceTabContent";
+import { AiInsightsPanel } from "../components/portfolio/AiInsightsPanel";
 import { NewPortfolioPanel } from "../components/portfolio/Dialogs/NewPortfolioPanel";
 import { AddHoldingPanel } from "../components/portfolio/Dialogs/AddHoldingPanel";
 import { portfolioPageStyles } from "../styles/pages/portfolioPage.styles";
@@ -45,7 +46,7 @@ const PortfolioPage: NextPage = () => {
   const headerLabel = showNewForm
     ? "New Portfolio"
     : !isLoading && portfolio
-      ? safeString(portfolio.name)
+      ? (safeString(portfolio.name) === "—" ? "Untitled Portfolio" : safeString(portfolio.name))
       : null;
 
   return (
@@ -100,7 +101,7 @@ const PortfolioPage: NextPage = () => {
                     ✎ Edit
                   </button>
                 </div>
-                <h1 className="page-header__title">{safeString(portfolio.name)}</h1>
+                <h1 className="page-header__title">{safeString(portfolio.name) === "—" ? "Untitled Portfolio" : safeString(portfolio.name)}</h1>
                 <p className="page-header__sub">
                   {Array.isArray(portfolio.holdings) ? portfolio.holdings.length : 0} holdings · {portfolio.currency || "USD"} ·{" "}
                   Updated {safeDate(portfolio.updatedAt)}
@@ -157,6 +158,8 @@ const PortfolioPage: NextPage = () => {
             {tab === "allocation" && <AllocationTabContent portfolio={portfolio} />}
 
             {tab === "performance" && <PerformanceTabContent />}
+
+            <AiInsightsPanel portfolioId={portfolio.id} />
 
             <div style={{marginTop:24, background:'var(--bg-surface,#fff)', border:'1px solid var(--border,#d0d7de)', borderRadius:12, padding:20}}>
               <h3 style={{marginTop:0}}>Transactions</h3>
