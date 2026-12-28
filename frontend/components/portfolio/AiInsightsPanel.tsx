@@ -40,28 +40,23 @@ export function AiInsightsPanel({ portfolioId }: { portfolioId: string }) {
     setReportBusy(true);
     setError(null);
     try {
-      const blob = await apiClient.postBlob?.("/ai/report", { portfolioId, dataScope: "synthetic" });
-      // fallback: use fetch directly if apiClient has no postBlob
-      if (!blob) {
-        const token = typeof window !== "undefined" ? localStorage.getItem("risklens_token") : null;
-        const res = await fetch((process.env.NEXT_PUBLIC_API_BASE_URL ?? "") + "/ai/report", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-          body: JSON.stringify({ portfolioId, dataScope: "synthetic" }),
-        });
-        if (!res.ok) {
-          const txt = await res.text().catch(() => "");
-          throw new Error(`Report failed (${res.status})${txt ? ": " + txt.slice(0, 120) : ""}`);
-        }
-        const b = await res.blob();
-        const url = URL.createObjectURL(b);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "portfolio-risk-report.md";
-        a.click();
-        URL.revokeObjectURL(url);
-        return;
+      const token = typeof window !== "undefined" ? localStorage.getItem("risklens_token") : null;
+      const res = await fetch((process.env.NEXT_PUBLIC_API_BASE_URL ?? "") + "/ai/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ portfolioId, dataScope: "synthetic" }),
+      });
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`Report failed (${res.status})${txt ? ": " + txt.slice(0, 160) : ""}`);
       }
+      const b = await res.blob();
+      const url = URL.createObjectURL(b);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "portfolio-risk-report.md";
+      a.click();
+      URL.revokeObjectURL(url);
     } catch (e: any) {
       setError(String(e?.message || "Report failed"));
     } finally {
@@ -70,9 +65,9 @@ export function AiInsightsPanel({ portfolioId }: { portfolioId: string }) {
   }
 
   return (
-    <div style={{ marginTop: 24, background: "var(--bg-surface,#fff)", border: "1px solid var(--border,#d0d7de)", borderRadius: 12, padding: 20 }}>
-      <h3 style={{ marginTop: 0 }}>AI Insights</h3>
-      <p style={{ color: "var(--text-secondary,#57606a)", marginTop: 0, fontSize: 13 }}>
+    <div style={{ marginTop: 24, background: "var(--bg-surface, #080b12)", border: "1px solid var(--border-subtle, rgba(255,255,255,0.08))", borderRadius: 12, padding: 20 }}>
+      <h3 style={{ marginTop: 0, marginBottom: 6, color: "var(--text-primary, #eef0f8)" }}>AI Insights</h3>
+      <p style={{ color: "var(--text-secondary, #9aa3b2)", marginTop: 0, fontSize: 13, lineHeight: 1.5 }}>
         Grounded in your portfolio/risk tool outputs. AI can be wrong — verify numbers against the risk cards. <span style={{ opacity: 0.8 }}>(scope: synthetic)</span>
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -80,7 +75,7 @@ export function AiInsightsPanel({ portfolioId }: { portfolioId: string }) {
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask about your portfolio risks..."
-          style={{ flex: 1, minWidth: 220, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--border,#d0d7de)" }}
+          style={{ flex: 1, minWidth: 220, padding: "10px 12px", borderRadius: 8, border: "1px solid var(--border-base, rgba(255,255,255,0.14))", background: "var(--bg-elevated, #0e1120)", color: "var(--text-primary, #eef0f8)", outline: "none" }}
         />
         <button className="btn btn-primary btn-sm" onClick={onAsk} disabled={loading || !question.trim()}>
           {loading ? "Asking..." : "Ask"}
@@ -91,17 +86,17 @@ export function AiInsightsPanel({ portfolioId }: { portfolioId: string }) {
       </div>
 
       {error && (
-        <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: "#fff5f5", color: "#b42318", border: "1px solid #fecdca" }}>
+        <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: "rgba(180,35,24,0.12)", color: "#fca5a5", border: "1px solid rgba(248,113,113,0.35)" }}>
           {error}
         </div>
       )}
 
       {resp && (
-        <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: "var(--bg-subtle,#f6f8fa)", border: "1px solid var(--border,#d0d7de)" }}>
-          <div style={{ fontSize: 12, color: "var(--text-secondary,#57606a)", marginBottom: 8 }}>
-            Agent: <strong>{resp.agent || "—"}</strong> · Provider: <strong>{resp.provider || "—"}</strong> · Model: <strong>{resp.model || "—"}</strong>
+        <div style={{ marginTop: 12, padding: 14, borderRadius: 8, background: "var(--bg-elevated, #0e1120)", border: "1px solid var(--border-subtle, rgba(255,255,255,0.08))" }}>
+          <div style={{ fontSize: 12, color: "var(--text-secondary, #9aa3b2)", marginBottom: 8 }}>
+            Agent: <strong style={{ color: "var(--text-primary, #eef0f8)" }}>{resp.agent || "—"}</strong> · Provider: <strong style={{ color: "var(--text-primary, #eef0f8)" }}>{resp.provider || "—"}</strong> · Model: <strong style={{ color: "var(--text-primary, #eef0f8)" }}>{resp.model || "—"}</strong>
           </div>
-          <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{resp.answer || "(no answer)"}</div>
+          <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, color: "var(--text-primary, #eef0f8)", fontSize: 14 }}>{resp.answer || "(no answer)"}</div>
         </div>
       )}
     </div>
