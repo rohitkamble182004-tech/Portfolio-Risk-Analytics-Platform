@@ -77,3 +77,8 @@ B10 Groq was previously VERIFIED live (2026-12-23): `POST /api/v1/ai/ask` "any r
   - `POST /api/v1/ai/report` (dataScope=synthetic) => HTTP 200, `Content-Type=text/markdown; charset=utf-8`, 848 bytes (grounded markdown report).
 - Note: `scripts/verify-wiring.ps1` was not re-run end-to-end in this pass because Groq key was not present in the shell env and the script does not parameterize TwelveData/Groq; individual components were verified live as recorded above. Finnhub quote verified separately (HTTP 200); candle premium/403 expected on free tier.
 - **Finnhub:** UNVERIFIED (401 invalid key on quote; candle not performed).
+
+
+## Method sanity (M4, three methods)
+
+Live `/api/v1/risk/advanced` (AAPL, TwelveData, same window) returned all three methods with no silent substitution: Historical VaR95 2.11% / CVaR95 3.55%; Parametric VaR95 2.54% / CVaR95 3.21%; Monte Carlo (10k, seed 42) VaR95 2.58% / CVaR95 3.25%. Engine-computed; see `MARKET_DATA_COVERAGE.md`.

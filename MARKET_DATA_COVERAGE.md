@@ -78,3 +78,16 @@ Configured via `Data:History:Provider` (default `yfinance`). Router falls back d
 |---|---|---|---|---|
 | Groq (light tasks) | `openai/gpt-oss-120b` | Valid (direct `/openai/v1/models` => 200) | **VERIFIED (light task, live)** | Live `/api/v1/ai/ask` (dataScope=`synthetic`, question "any recent news for AAPL?") => HTTP 200, agent=`market_analyst` (Light), provider=`groq`, model=`openai/gpt-oss-120b`, grounded response (no fabricated news; "news feed not configured"). Previous retired default model returned 404 `model_not_found` for this key; replaced with available `openai/gpt-oss-120b`. |
 | Gemini (complex tasks) | `gemini-flash-lite-latest` (default; verified working for provided key) | Valid (authenticated; `v1beta/models` listed, generateContent 200) | **VERIFIED (complex task, live, 2026-12-23)** | Live `/api/v1/ai/ask` ("what are my biggest risks?", dataScope=`synthetic`) => HTTP 200, agent=`portfolio_intelligence`, provider=`gemini`, model=`gemini-flash-lite-latest`, grounded answer citing tool-derived VaR/concentration/unavailable-risk reason. Key auth note: `gemini-2.5-flash` returned 404 "not available to new users" for this key (listed but not usable); `gemini-flash-lite-latest` returned 200. Runtime Gemini-only 404 fallback to Flash verified (configured `gemini-2.5-flash` => warning "Gemini model ... unavailable (404); retrying once with Flash fallback gemini-flash-lite-latest" => HTTP 200). No silent fallback to Groq. |
+
+
+## Method sanity reference (live, AAPL 1Y window)
+
+Source: `/api/v1/risk/advanced` (M4 engine), `source=twelvedata`, `dataSource=csv(stored_prices)`, window 2025-12-29 -> 2026-12-24 (same window, same series). All three methods computed by the engine (no silent substitution):
+
+| Method | VaR 95 (1d) | CVaR 95 (1d) |
+|---|---:|---:|
+| Historical | 2.11% (`var_historical_95`) | 3.55% (`cvar_historical_95`) |
+| Parametric (normal) | 2.54% (`var_parametric_95`) | 3.21% (`cvar_parametric_95`) |
+| Monte Carlo (10k, seed=42) | 2.58% (`var_monte_carlo_95`) | 3.25% (`cvar_monte_carlo_95`) |
+
+Notes: values are engine outputs (not hand-calculated). Monte Carlo is deterministic under fixed seed. Historical math unchanged (live-verified baseline 2.11%).
