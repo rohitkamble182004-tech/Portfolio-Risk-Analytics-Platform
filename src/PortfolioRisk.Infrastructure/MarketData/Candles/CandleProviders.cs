@@ -116,6 +116,47 @@ public static class CandleSeriesQuality
 
         return new Result(false, null);
     }
+
+    /// <summary>
+    /// Timestamp-preserving overload for intraday OHLCV (same thresholds as the EOD path).
+    /// Does not collapse multiple bars on the same UTC date into duplicate dates.
+    /// </summary>
+    public static Result Evaluate(IReadOnlyList<(string TimestampUtc, decimal Close)> series, int minBars = 20, double maxDuplicateDateRatio = 0.05, double minReturnStd = 1e-5, double maxZeroReturnRatio = 0.80)
+    {
+        if (series.Count < minBars)
+            return new Result(true, $"insufficient_bars:{series.Count}<{minBars}");
+
+        var distinct = series.Select(p => p.TimestampUtc).Distinct(StringComparer.Ordinal).Count();
+        var duplicateRatio = 1.0 - ((double)distinct / series.Count);
+        if (duplicateRatio > maxDuplicateDateRatio)
+            return new Result(true, $"duplicate_dates_ratio:{duplicateRatio:F3}");
+
+        var closes = series.Select(p => (double)p.Close).ToList();
+        if (closes.Any(c => c <= 0))
+            return new Result(true, "non_positive_close");
+
+        var returns = new List<double>(closes.Count - 1);
+        for (int i = 1; i < closes.Count; i++)
+        {
+            var prev = closes[i - 1];
+            if (prev == 0) return new Result(true, "zero_prev_close");
+            returns.Add((closes[i] - prev) / prev);
+        }
+        if (returns.Count == 0)
+            return new Result(true, "insufficient_returns");
+
+        var zeroReturnRatio = returns.Count(r => Math.Abs(r) < 1e-12) / (double)returns.Count;
+        if (zeroReturnRatio > maxZeroReturnRatio)
+            return new Result(true, $"stale_flat_series:zero_return_ratio={zeroReturnRatio:F3}");
+
+        var mean = returns.Average();
+        var variance = returns.Sum(r => (r - mean) * (r - mean)) / Math.Max(1, returns.Count - 1);
+        var std = Math.Sqrt(variance);
+        if (std < minReturnStd)
+            return new Result(true, $"near_zero_variance:return_std={std:E3}");
+
+        return new Result(false, null);
+    }
 }
 
 public sealed class YfinanceStoredCandleProvider(PortfolioRiskDbContext db) : ICandleProvider

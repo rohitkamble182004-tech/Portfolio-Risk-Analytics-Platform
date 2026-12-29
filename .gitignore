@@ -3,6 +3,10 @@ backend/venv/
 backend/__pycache__/
 backend/.pytest_cache/
 backend/.env
+services/**/__pycache__/
+services/**/.pytest_cache/
+services/**/.venv/
+services/**/.env
 
 # Node
 frontend/node_modules/

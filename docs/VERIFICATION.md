@@ -79,6 +79,36 @@ B10 Groq was previously VERIFIED live (2026-12-23): `POST /api/v1/ai/ask` "any r
 - **Finnhub:** UNVERIFIED (401 invalid key on quote; candle not performed).
 
 
+## Phase 1 live-market verification (2026-12-30, env-only keys, tokens redacted)
+
+Stack: Python market-data service on `127.0.0.1:8001` (`uvicorn app.main:app`),
+.NET API on `127.0.0.1:5280` (`MarketDataService:BaseUrl=http://127.0.0.1:8001`),
+Postgres `127.0.0.1:15432` db `portfolio_risk_m8verify`. Registered a fresh user,
+used its JWT for all calls.
+
+| Endpoint | Result | Evidence |
+|---|---|---|
+| `GET /health` (Python) | PASS | `{"status":"ok","service":"market-data-service","phase":1,"streaming":false}` |
+| `GET /api/market/providers` | PASS | `finnhub` ok (7 intervals), `twelvedata` ok (8 intervals), `yahoo-research` `research_only` (7 intervals), `streaming=false` |
+| `GET /api/market/symbols?q=AAPL` | PASS | `source=finnhub`, results include `AAPL` (APPLE INC, Common Stock) |
+| `GET /api/market/quote/AAPL` | PASS | `status=ok`, `price=343.63`, `source=finnhub`, `delayed=true` |
+| `GET /api/market/history/AAPL?interval=1d&range=1y` | PASS | `status=ok`, `source=twelvedata`, 251 candles (`2025-12-29T00:00:00Z..2026-12-28T00:00:00Z`), `delayed=true`, `quality.isDegraded=false` |
+| `GET /api/market/history/AAPL?interval=1h&range=1w` | PASS | `status=ok`, `source=twelvedata`, 25 candles (first `2026-12-22T14:30:00Z`), `quality.isDegraded=false`; intraday timestamp-preserving quality gate fix verified |
+| `GET /api/market/history/AAPL?interval=1d&range=1y&provider=finnhub` | PASS (expected refusal) | `503 status=premium_required`, `reason=finnhub_candles_premium_required`, 0 candles — free-tier 403 mapped, no fabricated series |
+| `GET /api/market/history/AAPL?interval=4h&range=1m&provider=twelvedata` | PASS (quality gate) | `422 status=insufficient_data`, `reason=duplicate_dates_ratio:0.488`, 0 candles — no degraded `Ok` |
+
+Gate results on `feature/live-market-phase1`:
+- `dotnet build src/PortfolioRisk.sln -warnaserror --nologo`: 0 warnings / 0 errors.
+- `PortfolioRisk.Application.Tests`: 60/60; `PortfolioRisk.Infrastructure.Tests`: 90/90; `PortfolioRisk.ContractTests`: 26/26 (includes 6 new Phase 1 history/proxy contract tests).
+- `services/market-data-service` `pytest -q tests`: 75 passed.
+- `python-risk-engine` `pytest -q`: 86 passed.
+- `frontend` `npm test -- --watchAll=false`: 12 passed suites / 49 passed tests / 0 failed; `npx tsc --noEmit` clean.
+
+Caveats: Yahoo research-only (`yahoo-research`, not licensed for paid redistribution);
+Finnhub candles require a paid plan and Finnhub streaming is limited to one connection
+per API key; TwelveData free-tier terms/quota must be reviewed before any paid use.
+Phase 1 has no live streaming (`streaming=false`).
+
 ## Method sanity (M4, three methods)
 
 Live `/api/v1/risk/advanced` (AAPL, TwelveData, same window) returned all three methods with no silent substitution: Historical VaR95 2.11% / CVaR95 3.55%; Parametric VaR95 2.54% / CVaR95 3.21%; Monte Carlo (10k, seed 42) VaR95 2.58% / CVaR95 3.25%. Engine-computed; see `MARKET_DATA_COVERAGE.md`.

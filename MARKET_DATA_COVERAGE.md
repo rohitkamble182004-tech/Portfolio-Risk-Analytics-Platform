@@ -1,4 +1,42 @@
-# Market Data Coverage (M8)
+# Market Data Coverage (M8 + Phase 1 live-market)
+
+## Phase 1: Provider abstraction + historical OHLCV (`feature/live-market-phase1`)
+
+New internal Python service `services/market-data-service/` (FastAPI, uvicorn on `127.0.0.1:8001`)
+exposes a `ProviderAdapter` protocol (`get_history(symbol, interval, start, end) -> [Candle]`,
+`get_quote(symbol) -> Quote`), UTC-normalized `Candle = {t, o, h, l, c, v}`, symbol/timestamp
+normalization, and canonical interval mapping: `1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w`.
+Unsupported intervals/providers fail explicitly (no silent substitution, no fabricated series).
+
+| Adapter | Source tag | Quote | History intervals | Licensing / status |
+|---|---|---|---|---|
+| `finnhub.py` | `finnhub` | `/quote` + `/search` **VERIFIED live (2026-12-30, free tier, delayed)** | `1m,5m,15m,30m,1h,1d,1w` — `/stock/candle` **403 premium** on free plan; mapped to `PremiumRequired` | Paid plan required for candles (`FINNHUB_CANDLES_ENABLED=true` only with paid plan); free quotes explicitly `delayed=true` |
+| `twelvedata.py` | `twelvedata` | `/quote` implemented | All 8 canonical intervals (`1min..1week`) | Env-only key; free tier quota/rate-limited; review terms before paid redistribution. **VERIFIED live** (2026-12-30): `1d/1y` 251 candles (`2025-12-29T00:00:00Z..2026-12-28T00:00:00Z`), `1h/1w` 25 candles (`2026-12-22T14:30:00Z`), `delayed=true`, quality clean |
+| `yahoo.py` | `yahoo-research` | `unavailable` (`research_only_no_quote`) | Research/backfill ONLY (`1m,5m,15m,30m,1h,1d,1w`) | **Unofficial interface — NOT licensed for paid redistribution.** Backfill/research only; never a live quote or streaming source |
+
+ASP.NET proxy (`src/PortfolioRisk.Api/Controllers/LiveMarketController.cs`, `api/market`
+version-neutral, `[Authorize]` + authenticated `ICurrentUser.OrganizationId` propagated as
+`X-Organization-Id` header to the internal service; bearer tokens and provider keys never forwarded):
+
+- `GET /api/market/symbols?q=` — Finnhub `/search`
+- `GET /api/market/quote/{symbol}` — Finnhub `/quote` (delayed)
+- `GET /api/market/history/{symbol}?interval=1d&range=1y` (`range` in `1d,1w,1m,3m,6m,1y,5y`
+  or explicit `start`/`end`; optional `provider=` disables fallback)
+- `GET /api/market/providers` — health + supported intervals per provider (`streaming=false`)
+
+**Quality gate (historical OHLCV):** mirrors the existing EOD `CandleSeriesQuality.Evaluate`
+thresholds (`>=20` bars, duplicate timestamp ratio `<=5%`, positive closes, zero-return ratio
+`<=80%`, return std `>=1e-5`), with a timestamp-preserving overload for intraday bars so multiple
+bars on the same UTC date are not collapsed. Degraded/insufficient series return `422
+status=insufficient_data` with `candles=[]` (or `503 premium_required/rate_limited/unavailable`);
+never `Ok` with a flat/degraded series. Live proof (2026-12-30): `provider=finnhub` on 1d returned
+`503 premium_required` with 0 candles; a duplicate-heavy intraday TwelveData response was rejected
+with `422 insufficient_data` (0 candles), while clean daily/intraday series returned `200 ok`.
+
+**Phase 2 streaming caveat:** no live streaming in Phase 1 (`streaming=false`). Finnhub's
+WebSocket feed has a **one-connection limit per API key** (and free tier restricts realtime
+quotes), so Phase 2 must use a single shared connection/broker fan-out rather than per-user
+or per-request sockets; licensing/plan review is required before any realtime redistribution.
 
 ## Current status (launch)
 
