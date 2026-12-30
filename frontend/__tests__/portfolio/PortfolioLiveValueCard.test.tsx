@@ -1,0 +1,54 @@
+import React from "react";
+import { render, screen, waitFor } from "@testing-library/react";
+import PortfolioLiveValueCard from "../../components/portfolio/PortfolioLiveValueCard";
+
+jest.mock("@microsoft/signalr", () => {
+  class FakeConnection {
+    private handlers: Record<string, Function[]> = {};
+    on(name: string, cb: Function) { (this.handlers[name] ??= []).push(cb); return this; }
+    onreconnecting() { return this; }
+    onreconnected() { return this; }
+    onclose() { return this; }
+    start = jest.fn(async () => undefined);
+    stop = jest.fn(async () => undefined);
+    invoke = jest.fn(async () => undefined);
+  }
+  const builder: any = {};
+  builder.withUrl = jest.fn(() => builder);
+  builder.withAutomaticReconnect = jest.fn(() => builder);
+  builder.configureLogging = jest.fn(() => builder);
+  builder.build = jest.fn(() => new FakeConnection());
+  return {
+    HubConnectionBuilder: jest.fn(() => builder),
+    HubConnectionState: { Connected: "Connected" },
+    LogLevel: { Warning: "Warning" },
+  };
+});
+
+jest.mock("../../services/apiClient", () => ({
+  apiClient: {
+    getBaseURL: () => "http://localhost:8000/api/v1",
+    get: jest.fn(async () => ({
+      portfolioId: "p1",
+      valuation: { marketValue: 1500, unrealizedPnl: 250, asOfUtc: "2026-12-30T12:00:00Z", delayed: true, freshness: "delayed", priceSource: "finnhub" },
+      risk: { asOfUtc: "2026-12-30T11:00:00Z", isStale: true, freshnessLabel: "stale", source: "market_data_service" },
+    })),
+    post: jest.fn(async () => ({ riskAsOfUtc: "2026-12-30T12:05:00Z" })),
+  },
+}));
+
+jest.mock("../../services/authApi", () => ({
+  authApi: { getToken: () => "token" },
+}));
+
+describe("PortfolioLiveValueCard", () => {
+  it("shows delayed valuation and stale risk-as-of clock distinctly", async () => {
+    render(<PortfolioLiveValueCard portfolioId="p1" />);
+
+    await waitFor(() => expect(screen.getByTestId("live-market-value")).toHaveTextContent("1,500.00"));
+    expect(screen.getByTestId("valuation-freshness-badge")).toHaveTextContent("Delayed");
+    expect(screen.getByTestId("valuation-asof")).toHaveTextContent("prices as of");
+    expect(screen.getByTestId("risk-asof")).toHaveTextContent("risk as of");
+    expect(screen.getByTestId("risk-asof")).toHaveTextContent("stale");
+  });
+});

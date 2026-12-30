@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
+using PortfolioRisk.Api.Valuation;
 
 namespace PortfolioRisk.Api.Hubs;
 
@@ -19,9 +20,9 @@ public interface IMarketEventSink
     Task SendAsync(MarketEventKind kind, string symbol, string? interval, JsonElement payload, CancellationToken cancellationToken = default);
 }
 
-public sealed class MarketHubEventSink(IHubContext<MarketHub> hub) : IMarketEventSink
+public sealed class MarketHubEventSink(IHubContext<MarketHub> hub, IMarketPriceObserver? priceObserver = null) : IMarketEventSink
 {
-    public Task SendAsync(MarketEventKind kind, string symbol, string? interval, JsonElement payload, CancellationToken cancellationToken = default)
+    public async Task SendAsync(MarketEventKind kind, string symbol, string? interval, JsonElement payload, CancellationToken cancellationToken = default)
     {
         var group = kind == MarketEventKind.Tick ? $"{symbol}:tick" : $"{symbol}:{interval}";
         var method = kind switch
@@ -31,7 +32,75 @@ public sealed class MarketHubEventSink(IHubContext<MarketHub> hub) : IMarketEven
             _ => "tick",
         };
         // JsonElement preserves verbatim JSON payload fields (source, delayedFlag, delayed_flag, ...).
-        return hub.Clients.Group(group).SendAsync(method, payload, cancellationToken);
+        await hub.Clients.Group(group).SendAsync(method, payload, cancellationToken).ConfigureAwait(false);
+
+        if (priceObserver is not null && TryExtractPrice(kind, payload, out var price, out var asOfUtc, out var source, out var delayed))
+        {
+            await priceObserver.OnMarketPriceAsync(symbol, price, asOfUtc, source, delayed, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    internal static bool TryExtractPrice(MarketEventKind kind, JsonElement payload, out decimal price, out DateTimeOffset asOfUtc, out string source, out bool delayed)
+    {
+        price = 0m;
+        asOfUtc = DateTimeOffset.UtcNow;
+        source = "unknown";
+        delayed = true;
+        try
+        {
+            if (kind is MarketEventKind.CandleClose or MarketEventKind.CandleUpdate
+                && payload.TryGetProperty("candle", out var candle))
+            {
+                if (!TryReadDecimal(candle, "c", out price) && !TryReadDecimal(candle, "close", out price)) return false;
+                source = ReadString(candle, "source") ?? "unknown";
+                delayed = ReadBool(candle, "delayedFlag") ?? ReadBool(candle, "delayed_flag") ?? true;
+                asOfUtc = ReadTime(candle) ?? DateTimeOffset.UtcNow;
+                return price > 0;
+            }
+
+            if (kind == MarketEventKind.Tick)
+            {
+                if (!TryReadDecimal(payload, "price", out price)) return false;
+                source = ReadString(payload, "source") ?? "unknown";
+                delayed = ReadBool(payload, "delayed_flag") ?? ReadBool(payload, "delayedFlag") ?? true;
+                asOfUtc = ReadTime(payload) ?? DateTimeOffset.UtcNow;
+                return price > 0;
+            }
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        return false;
+    }
+
+    private static bool TryReadDecimal(JsonElement obj, string name, out decimal value)
+    {
+        value = 0m;
+        if (!obj.TryGetProperty(name, out var prop)) return false;
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDecimal(out value)) return true;
+        return prop.ValueKind == JsonValueKind.String && decimal.TryParse(prop.GetString(), out value);
+    }
+
+    private static string? ReadString(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
+
+    private static bool? ReadBool(JsonElement obj, string name)
+    {
+        if (!obj.TryGetProperty(name, out var prop)) return null;
+        return prop.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null };
+    }
+
+    private static DateTimeOffset? ReadTime(JsonElement obj)
+    {
+        foreach (var name in new[] { "t", "ts", "timestamp" })
+        {
+            if (!obj.TryGetProperty(name, out var prop)) continue;
+            if (prop.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(prop.GetString(), out var dto)) return dto.ToUniversalTime();
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var ms))
+                return (ms > 10_000_000_000 ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : DateTimeOffset.FromUnixTimeSeconds(ms)).ToUniversalTime();
+        }
+        return null;
     }
 }
 

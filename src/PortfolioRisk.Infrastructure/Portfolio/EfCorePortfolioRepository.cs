@@ -15,6 +15,15 @@ public sealed class EfCorePortfolioRepository(PortfolioRiskDbContext dbContext) 
             .OrderByDescending(p => p.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 
+    public async Task<List<Portfolio>> ListByHoldingTickerAsync(string ticker, CancellationToken cancellationToken = default)
+    {
+        var normalized = ticker.Trim().ToUpperInvariant();
+        return await dbContext.Portfolios
+            .Include(p => p.Holdings)
+            .Where(p => p.Holdings.Any(h => h.Ticker == normalized))
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<Portfolio?> FindAsync(Guid portfolioId, Guid organizationId, CancellationToken cancellationToken = default) =>
         dbContext.Portfolios
             .Include(p => p.Holdings)

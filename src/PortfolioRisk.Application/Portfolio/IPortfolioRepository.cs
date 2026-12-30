@@ -7,6 +7,8 @@ public interface IPortfolioRepository
 {
     Task<List<Portfolio>> ListAsync(Guid organizationId, CancellationToken cancellationToken = default);
 
+    Task<List<Portfolio>> ListByHoldingTickerAsync(string ticker, CancellationToken cancellationToken = default);
+
     Task<Portfolio?> FindAsync(Guid portfolioId, Guid organizationId, CancellationToken cancellationToken = default);
 
     Task<Portfolio?> FindForUpdateAsync(Guid portfolioId, Guid organizationId, CancellationToken cancellationToken = default);

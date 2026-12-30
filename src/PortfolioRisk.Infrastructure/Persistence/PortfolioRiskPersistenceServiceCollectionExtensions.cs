@@ -31,6 +31,7 @@ public static class PortfolioRiskPersistenceServiceCollectionExtensions
         services.AddScoped<IPortfolioRepository, EfCorePortfolioRepository>();
         services.AddScoped<IPortfolioPriceProvider, DailyPricePortfolioPriceProvider>();
         services.AddScoped<PortfolioApplicationService>();
+        services.AddScoped<PortfolioRisk.Application.PortfolioValuation.IPortfolioRiskRecalculator, PortfolioRiskRecalculator>();
         services.AddScoped<ISimulationJobRepository, EfCoreSimulationJobRepository>();
         services.AddScoped<IOutboxStore, EfCoreOutboxStore>();
         services.AddSingleton<RetryPolicy>(_ =>

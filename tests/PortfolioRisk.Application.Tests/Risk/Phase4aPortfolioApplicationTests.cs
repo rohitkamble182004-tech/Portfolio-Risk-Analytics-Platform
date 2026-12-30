@@ -214,6 +214,9 @@ public sealed class Phase4aPortfolioApplicationTests
         public Task<List<Portfolio>> ListAsync(Guid organizationId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Portfolios.Where(p => p.OrganizationId == organizationId).ToList());
 
+        public Task<List<Portfolio>> ListByHoldingTickerAsync(string ticker, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Portfolios.Where(p => p.Holdings.Any(h => string.Equals(h.Ticker, ticker, StringComparison.OrdinalIgnoreCase))).ToList());
+
         public Task<Portfolio?> FindAsync(Guid portfolioId, Guid organizationId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Portfolios.FirstOrDefault(p => p.Id == portfolioId && p.OrganizationId == organizationId));
 

@@ -17,6 +17,7 @@ import { TransactionsTabContent } from "../components/portfolio/Tabs/Transaction
 import { AiInsightsPanel } from "../components/portfolio/AiInsightsPanel";
 import { NewPortfolioPanel } from "../components/portfolio/Dialogs/NewPortfolioPanel";
 import { AddHoldingPanel } from "../components/portfolio/Dialogs/AddHoldingPanel";
+import PortfolioLiveValueCard from "../components/portfolio/PortfolioLiveValueCard";
 import { portfolioPageStyles } from "../styles/pages/portfolioPage.styles";
 import { BottomTabBar } from "../constants/navigation";
 
@@ -129,6 +130,8 @@ const PortfolioPage: NextPage = () => {
                 </button>
               </div>
             </div>
+
+            <PortfolioLiveValueCard portfolioId={String(portfolio.id)} />
 
             <PortfolioStatGrid portfolio={portfolio} metrics={metrics} fmt={fmt} />
 
