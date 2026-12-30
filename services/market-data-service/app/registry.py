@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from .adapters import FinnhubAdapter, ProviderAdapter, TwelveDataAdapter, YahooResearchAdapter
+from .adapters import BinanceAdapter, FinnhubAdapter, ProviderAdapter, TwelveDataAdapter, YahooResearchAdapter
 from .models import InvalidApiKey, ProviderError, ProviderStatus, UpstreamUnavailable
 from .normalization import (
     CANONICAL_INTERVALS,
@@ -64,10 +64,14 @@ class ProviderRegistry:
             base_url=os.environ.get("TWELVEDATA_BASE_URL", "https://api.twelvedata.com"),
         )
         yahoo = YahooResearchAdapter()
+        binance = BinanceAdapter(
+            base_url=os.environ.get("BINANCE_BASE_URL", "https://api.binance.com"),
+        )
         providers: dict[str, ProviderAdapter] = {
             finnhub.name: finnhub,
             twelvedata.name: twelvedata,
             yahoo.name: yahoo,
+            binance.name: binance,
         }
         quote_provider = "finnhub"
         preferred = os.environ.get("MARKET_DATA_HISTORY_PROVIDER", "").strip().lower()
@@ -92,18 +96,51 @@ class ProviderRegistry:
         out: list[dict[str, object]] = []
         for name, adapter in self.providers.items():
             health = adapter.health() if hasattr(adapter, "health") else {"configured": True, "ready": True, "status": "ok"}
+            asset_classes = ["equity"]
+            if name == "binance":
+                asset_classes = ["crypto"]
+            elif name == "yahoo-research":
+                asset_classes = ["equity", "crypto", "fx", "research"]
             out.append(
                 ProviderDescriptor(
                     name=name,
                     source=adapter.source,
                     research_only=adapter.research_only,
-                    supported_intervals=tuple(supported_intervals(name)),
-                    quote_supported=name == self.quote_provider,
-                    history_supported=bool(supported_intervals(name)),
+                    supported_intervals=tuple(self._intervals_for(name)),
+                    quote_supported=name in {self.quote_provider, "binance"},
+                    history_supported=bool(self._intervals_for(name)),
                     health=health,
-                ).to_dict()
+                ).to_dict() | {"assetClasses": asset_classes}
             )
         return out
+
+    @staticmethod
+    def is_crypto_symbol(symbol: str) -> bool:
+        from .streaming.binance_symbols import is_crypto_symbol
+        return is_crypto_symbol(symbol)
+
+    def route_stream_provider(self, symbol: str, *, research: bool = False, requested: str | None = None) -> str:
+        """Route by asset class. No silent substitution."""
+        from .streaming.binance_symbols import is_crypto_symbol
+        sym = normalize_symbol(symbol)
+        req = (requested or "").strip().lower()
+        if research:
+            if req and req != "yahoo-research":
+                raise UpstreamUnavailable(f"research_mode_requires_yahoo_research:{req}")
+            return "yahoo-research"
+        if is_crypto_symbol(sym):
+            if req and req != "binance":
+                raise UpstreamUnavailable(f"crypto_symbol_requires_binance:{sym}")
+            return "binance"
+        # default equities path
+        if req and req not in {"", "finnhub"}:
+            # allow explicit finnhub only for equities in streaming; others unsupported
+            if req in {"binance"}:
+                raise UpstreamUnavailable(f"equity_symbol_requires_finnhub:{sym}")
+            if req == "yahoo-research":
+                raise UpstreamUnavailable("research_source_disabled")
+            raise UpstreamUnavailable(f"unsupported_stream_provider:{req}")
+        return "finnhub"
 
     def search_symbols(self, query: str) -> list[dict[str, object]]:
         adapter = self.providers.get(self.quote_provider)
@@ -179,7 +216,13 @@ class ProviderRegistry:
                 return response("unavailable", f"unknown_provider:{requested}")
             order = [requested]
         else:
-            order = self.history_order
+            # Asset-class routing: crypto -> Binance; equities -> configured history order.
+            # No silent substitution across asset classes.
+            from .streaming.binance_symbols import is_crypto_symbol
+            if is_crypto_symbol(symbol):
+                order = ["binance"]
+            else:
+                order = [name for name in self.history_order if name != "binance"]
 
         capable = [name for name in order if canon in self._intervals_for(name)]
         if not capable:

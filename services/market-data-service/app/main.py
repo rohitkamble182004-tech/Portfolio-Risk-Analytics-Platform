@@ -21,9 +21,12 @@ def _build_services(registry: ProviderRegistry | None = None) -> tuple[ProviderR
     reg = registry or ProviderRegistry.from_env()
     candles = CandleAggregationService(reg)
     streaming = StreamingService(on_tick=candles.handle_tick)
-    candles.set_active_symbols_provider(lambda: streaming.registry.active_symbols(provider="finnhub"))
+    candles.set_active_symbols_provider(lambda: streaming.registry.active_symbols())
     # On reconnect, reconcile recent window for active symbols (no fabricated fills).
     streaming.finnhub._on_reconnected = candles.reconcile_active_symbols  # type: ignore[attr-defined]
+    streaming.binance._on_reconnected = candles.reconcile_active_symbols  # type: ignore[attr-defined]
+    if streaming.yahoo is not None:
+        streaming.yahoo._on_reconnected = candles.reconcile_active_symbols  # type: ignore[attr-defined]
     return reg, candles, streaming
 
 
@@ -138,7 +141,10 @@ async def subscribe(request: Request, body: dict[str, object]) -> dict[str, obje
     provider = str(body.get("provider") or "finnhub")
     if not symbols:
         raise HTTPException(status_code=400, detail="symbols_required")
-    return await streaming(request).subscribe(symbols, provider=provider)
+    try:
+        return await streaming(request).subscribe(symbols, provider=provider)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.delete("/subscriptions")
@@ -147,7 +153,10 @@ async def unsubscribe(request: Request, body: dict[str, object]) -> dict[str, ob
     provider = str(body.get("provider") or "finnhub")
     if not symbols:
         raise HTTPException(status_code=400, detail="symbols_required")
-    return await streaming(request).unsubscribe(symbols, provider=provider)
+    try:
+        return await streaming(request).unsubscribe(symbols, provider=provider)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _symbols_from_body(body: dict[str, object]) -> list[str]:
