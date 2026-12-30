@@ -56,7 +56,10 @@ public sealed class MarketHubEventSink(IHubContext<MarketHub> hub, IMarketPriceO
                 source = ReadString(candle, "source") ?? "unknown";
                 delayed = ReadBool(candle, "delayedFlag") ?? ReadBool(candle, "delayed_flag") ?? true;
                 quoteAsset = ReadString(candle, "quoteAsset") ?? ReadString(candle, "quote_asset");
-                asOfUtc = ReadTime(candle) ?? DateTimeOffset.UtcNow;
+                // Candle: use last-update time, never bucket open time.
+                var ts = ReadTime(candle, allowBucketTime: false);
+                if (ts is null) return false;
+                asOfUtc = ts.Value;
                 return price > 0;
             }
 
@@ -66,7 +69,9 @@ public sealed class MarketHubEventSink(IHubContext<MarketHub> hub, IMarketPriceO
                 source = ReadString(payload, "source") ?? "unknown";
                 delayed = ReadBool(payload, "delayed_flag") ?? ReadBool(payload, "delayedFlag") ?? true;
                 quoteAsset = ReadString(payload, "quoteAsset") ?? ReadString(payload, "quote_asset");
-                asOfUtc = ReadTime(payload) ?? DateTimeOffset.UtcNow;
+                var ts = ReadTime(payload, allowBucketTime: false);
+                if (ts is null) return false;
+                asOfUtc = ts.Value;
                 return price > 0;
             }
         }
@@ -94,9 +99,13 @@ public sealed class MarketHubEventSink(IHubContext<MarketHub> hub, IMarketPriceO
         return prop.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null };
     }
 
-    private static DateTimeOffset? ReadTime(JsonElement obj)
+    private static DateTimeOffset? ReadTime(JsonElement obj, bool allowBucketTime)
     {
-        foreach (var name in new[] { "t", "ts", "timestamp" })
+        // Prefer explicit event/update timestamps over bucket-open time.
+        string[] names = allowBucketTime
+            ? new[] { "lastUpdateUtc", "last_update_utc", "ts_utc_ms", "tsUtcMs", "ts", "timestamp", "t" }
+            : new[] { "lastUpdateUtc", "last_update_utc", "ts_utc_ms", "tsUtcMs", "ts", "timestamp" };
+        foreach (var name in names)
         {
             if (!obj.TryGetProperty(name, out var prop)) continue;
             if (prop.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(prop.GetString(), out var dto)) return dto.ToUniversalTime();

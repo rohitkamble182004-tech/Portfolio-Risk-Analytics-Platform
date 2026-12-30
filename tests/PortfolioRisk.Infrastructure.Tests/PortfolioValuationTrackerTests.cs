@@ -225,10 +225,60 @@ public sealed class PortfolioValuationTrackerTests
     }
 
     [Fact]
+    public void Candle_with_no_update_time_fields_is_not_treated_as_live_priced_update()
+    {
+        var json = System.Text.Json.JsonDocument.Parse("""
+            {"type":"candle_update","channel":"market:candle:live:BTC-USD:1m","candle":{"symbol":"BTC-USD","interval":"1m","t":"2026-12-30T11:07:00Z","o":48771.02,"h":48771.02,"l":48771.02,"c":48771.02,"v":0.00026,"tradeCount":1,"source":"binance","delayedFlag":false,"isClosed":false}}
+            """);
+        var ok = PortfolioRisk.Api.Hubs.MarketHubEventSink.TryExtractPrice(PortfolioRisk.Api.Hubs.MarketEventKind.CandleUpdate, json.RootElement, out var price, out var asOf, out var source, out var delayed, out var quoteAsset);
+        // No trustworthy update time => must not produce a "live" priced update.
+        ok.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Stale_live_snapshot_is_republished_as_stale_when_no_ticks_arrive()
+    {
+        var (tracker, publisher, _) = CreateTracker(debounceMs: 60);
+        var portfolio = MakePortfolio(OrgA, "BTC-USD", 0.5m, 40000m);
+        var oldTick = DateTimeOffset.UtcNow.AddSeconds(-120);
+        tracker.Upsert(new LivePriceSnapshot("BTC-USD", 50000m, oldTick, "binance", Delayed: false, QuoteAsset: "USDT"));
+        // seed snapshot as live (simulating previous publish)
+        var live = tracker.Compute(portfolio, oldTick.AddSeconds(5));
+        live.Freshness.Should().Be("live");
+        var valuationsField = typeof(PortfolioValuationTracker).GetField("_valuations", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var dict = (System.Collections.Concurrent.ConcurrentDictionary<Guid, PortfolioValuationSnapshot>)valuationsField!.GetValue(tracker)!;
+        dict[portfolio.Id] = live;
+
+        await tracker.RepublishStaleValuationsAsync();
+
+        await publisher.Received(1).PublishValuationAsync(
+            Arg.Is<PortfolioValuationSnapshot>(v => v.PortfolioId == portfolio.Id && v.Freshness == "stale" && v.MarketValue == 25000m),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Out_of_order_older_price_does_not_move_asof_backwards()
+    {
+        var (tracker, _, _) = CreateTracker(debounceMs: 60);
+        var portfolio = MakePortfolio(OrgA, "BTC-USD", 1m, 100m);
+
+        var newer = DateTimeOffset.Parse("2026-12-30T11:07:42Z");
+        var older = DateTimeOffset.Parse("2026-12-30T11:06:00Z");
+        tracker.Upsert(new LivePriceSnapshot("BTC-USD", 50000m, newer, "binance", Delayed: false, QuoteAsset: "USDT"));
+        // out-of-order older update arrives later -> must be ignored
+        tracker.Upsert(new LivePriceSnapshot("BTC-USD", 49000m, older, "binance", Delayed: false, QuoteAsset: "USDT"));
+
+        var snap = tracker.Compute(portfolio, newer.AddSeconds(5));
+        snap.ValuationAsOfUtc.Should().Be(newer);
+        snap.MarketValue.Should().Be(50000m);
+        snap.Freshness.Should().Be("live");
+    }
+
+    [Fact]
     public void MarketEventSink_extracts_quote_asset_from_binance_candle_payload()
     {
         var json = System.Text.Json.JsonDocument.Parse("""
-            {"type":"candle_update","channel":"market:candle:live:BTC-USD:1m","candle":{"symbol":"BTC-USD","interval":"1m","t":"2026-12-30T11:07:00Z","o":48771.02,"h":48771.02,"l":48771.02,"c":48771.02,"v":0.00026,"tradeCount":1,"source":"binance","delayedFlag":false,"isClosed":false,"venueSymbol":"BTCUSDT","quoteAsset":"USDT","quoteAssetNote":"USDT is a stablecoin quote asset, not USD"}}
+            {"type":"candle_update","channel":"market:candle:live:BTC-USD:1m","candle":{"symbol":"BTC-USD","interval":"1m","t":"2026-12-30T11:07:00Z","o":48771.02,"h":48771.02,"l":48771.02,"c":48771.02,"v":0.00026,"tradeCount":1,"source":"binance","delayedFlag":false,"isClosed":false,"venueSymbol":"BTCUSDT","quoteAsset":"USDT","quoteAssetNote":"USDT is a stablecoin quote asset, not USD","lastUpdateUtc":"2026-12-30T11:07:42Z","lastUpdateMs":1798628862000}}
             """);
         var ok = PortfolioRisk.Api.Hubs.MarketHubEventSink.TryExtractPrice(PortfolioRisk.Api.Hubs.MarketEventKind.CandleUpdate, json.RootElement, out var price, out var asOf, out var source, out var delayed, out var quoteAsset);
         ok.Should().BeTrue();
@@ -236,7 +286,46 @@ public sealed class PortfolioValuationTrackerTests
         source.Should().Be("binance");
         delayed.Should().BeFalse();
         quoteAsset.Should().Be("USDT");
-        asOf.Should().BeCloseTo(DateTimeOffset.Parse("2026-12-30T11:07:00Z"), TimeSpan.FromSeconds(1));
+        asOf.Should().BeCloseTo(DateTimeOffset.Parse("2026-12-30T11:07:42Z"), TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public void Live_tick_asof_uses_tick_time_not_bucket_or_stale_date()
+    {
+        var (tracker, _, _) = CreateTracker(debounceMs: 60);
+        var portfolio = Portfolio.Create(OrgA, "Crypto", null, "USD", null, DateTimeOffset.UtcNow);
+        portfolio.Holdings.Add(Holding.Create(portfolio.Id, OrgA, "BTC-USD", 0.5m, 40000m));
+
+        var tickTime = DateTimeOffset.Parse("2026-12-30T11:07:42Z");
+        tracker.Upsert(new LivePriceSnapshot("BTC-USD", 50000m, tickTime, "binance", Delayed: false, QuoteAsset: "USDT"));
+
+        var valuation = tracker.Compute(portfolio, tickTime.AddSeconds(5));
+
+        valuation.ValuationAsOfUtc.Should().Be(tickTime);
+        valuation.Freshness.Should().Be("live");
+    }
+
+    [Fact]
+    public void Snapshot_asof_is_oldest_priced_holding_and_stale_when_no_recent_tick()
+    {
+        var (tracker, _, _) = CreateTracker(debounceMs: 60);
+        var portfolio = Portfolio.Create(OrgA, "Mixed", null, "USD", null, DateTimeOffset.UtcNow);
+        portfolio.Holdings.Add(Holding.Create(portfolio.Id, OrgA, "BTC-USD", 0.1m, 40000m));
+        portfolio.Holdings.Add(Holding.Create(portfolio.Id, OrgA, "ETH-USD", 1m, 2000m));
+
+        var newer = DateTimeOffset.Parse("2026-12-30T11:07:42Z");
+        var older = DateTimeOffset.Parse("2026-12-30T11:06:30Z");
+        tracker.Upsert(new LivePriceSnapshot("BTC-USD", 50000m, newer, "binance", Delayed: false, QuoteAsset: "USDT"));
+        tracker.Upsert(new LivePriceSnapshot("ETH-USD", 3000m, older, "binance", Delayed: false, QuoteAsset: "USDT"));
+
+        var valuation = tracker.Compute(portfolio, older.AddSeconds(5));
+        valuation.ValuationAsOfUtc.Should().Be(older); // conservative: oldest
+        valuation.Freshness.Should().Be("live");
+
+        // No tick for >60s => not live
+        var staleValuation = tracker.Compute(portfolio, newer.AddSeconds(120));
+        staleValuation.Freshness.Should().Be("stale");
+        staleValuation.Freshness.Should().NotBe("live");
     }
 
     private static Portfolio MakePortfolio(Guid orgId, string ticker, decimal qty, decimal avgCost)

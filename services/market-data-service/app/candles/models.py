@@ -50,6 +50,7 @@ class CandleBar:
     is_closed: bool
     venue_symbol: str | None = None
     quote_asset: str | None = None
+    last_update_ms: int | None = None
 
     @property
     def t(self) -> str:
@@ -78,6 +79,9 @@ class CandleBar:
             d["quoteAssetNote"] = "USDT is a stablecoin quote asset, not USD" if self.quote_asset == "USDT" else None
             if d["quoteAssetNote"] is None:
                 del d["quoteAssetNote"]
+        if self.last_update_ms is not None:
+            d["lastUpdateMs"] = self.last_update_ms
+            d["lastUpdateUtc"] = iso_from_ms(self.last_update_ms)
         return d
 
 

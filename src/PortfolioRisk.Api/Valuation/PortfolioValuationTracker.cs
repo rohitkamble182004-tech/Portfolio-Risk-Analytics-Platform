@@ -11,6 +11,7 @@ public sealed class PortfolioValuationOptions
     public const string SectionName = "PortfolioValuation";
     public int DebounceMilliseconds { get; set; } = 1000;
     public int RiskRecalcIntervalSeconds { get; set; } = 60;
+    public int LiveStaleAfterSeconds { get; set; } = 60;
     public bool Enabled { get; set; } = true;
 }
 
@@ -33,7 +34,13 @@ public sealed class PortfolioValuationTracker(
 
     public int DebounceMilliseconds => Math.Clamp(options.Value.DebounceMilliseconds, 100, 10_000);
 
-    public void Upsert(LivePriceSnapshot price) => _prices[price.Symbol.Trim().ToUpperInvariant()] = price;
+    public void Upsert(LivePriceSnapshot price)
+    {
+        var key = price.Symbol.Trim().ToUpperInvariant();
+        _prices.AddOrUpdate(key, price, (_, existing) =>
+            // Do not move asOf/price backwards on out-of-order older events.
+            price.AsOfUtc >= existing.AsOfUtc ? price : existing);
+    }
 
     public LivePriceSnapshot? TryGet(string symbol) =>
         _prices.TryGetValue(symbol.Trim().ToUpperInvariant(), out var value) ? value : null;
@@ -120,7 +127,9 @@ public sealed class PortfolioValuationTracker(
         }
     }
 
-    public PortfolioValuationSnapshot Compute(Portfolio portfolio)
+    public PortfolioValuationSnapshot Compute(Portfolio portfolio) => Compute(portfolio, DateTimeOffset.UtcNow);
+
+    public PortfolioValuationSnapshot Compute(Portfolio portfolio, DateTimeOffset nowUtc)
     {
         var holdings = new List<PortfolioHoldingValuation>();
         decimal marketValue = 0m;
@@ -129,7 +138,7 @@ public sealed class PortfolioValuationTracker(
         string? source = null;
         string? quoteAsset = null;
         var quoteAssetMixed = false;
-        DateTimeOffset latestPriceAsOf = DateTimeOffset.MinValue;
+        DateTimeOffset? oldestPriceAsOf = null;
         var pricedCount = 0;
         var holdingCount = 0;
 
@@ -150,7 +159,9 @@ public sealed class PortfolioValuationTracker(
                     if (quoteAsset is null) quoteAsset = price.QuoteAsset;
                     else if (!string.Equals(quoteAsset, price.QuoteAsset, StringComparison.OrdinalIgnoreCase)) quoteAssetMixed = true;
                 }
-                if (price.AsOfUtc > latestPriceAsOf) latestPriceAsOf = price.AsOfUtc;
+                // Conservative: snapshot asOf = oldest asOf among priced holdings.
+                if (oldestPriceAsOf is null || price.AsOfUtc < oldestPriceAsOf.Value)
+                    oldestPriceAsOf = price.AsOfUtc;
                 holdings.Add(new PortfolioHoldingValuation(holding.Id, holding.Ticker, holding.Quantity, holding.AvgCost, price.Price, mv, mv - cost, price.Delayed, price.AsOfUtc, price.QuoteAsset));
             }
             else
@@ -171,9 +182,15 @@ public sealed class PortfolioValuationTracker(
 
         var pnl = marketValue - costBasis;
         var returnPct = costBasis > 0m ? pnl / costBasis * 100m : (decimal?)null;
-        var asOf = latestPriceAsOf == DateTimeOffset.MinValue ? (DateTimeOffset?)null : latestPriceAsOf;
         var freshness = delayed ? "delayed" : "live";
-        return new PortfolioValuationSnapshot(portfolio.Id, portfolio.OrganizationId, marketValue, costBasis, pnl, returnPct, asOf, delayed, source, freshness, quoteAssetMixed ? null : quoteAsset, holdings);
+        // Guard: never claim live when the live overlay is stale.
+        if (!delayed && freshness == "live" && oldestPriceAsOf is not null)
+        {
+            var staleAfter = TimeSpan.FromSeconds(Math.Clamp(options.Value.LiveStaleAfterSeconds, 5, 3600));
+            if (nowUtc - oldestPriceAsOf.Value > staleAfter)
+                freshness = "stale";
+        }
+        return new PortfolioValuationSnapshot(portfolio.Id, portfolio.OrganizationId, marketValue, costBasis, pnl, returnPct, oldestPriceAsOf, delayed, source, freshness, quoteAssetMixed ? null : quoteAsset, holdings);
     }
 
     public void RememberPortfolio(Portfolio portfolio) => _portfolioOrganizations[portfolio.Id] = portfolio.OrganizationId;
@@ -182,6 +199,34 @@ public sealed class PortfolioValuationTracker(
     {
         if (risk.RiskAsOfUtc is null) return _valuations.TryGetValue(portfolioId, out var v) && v.ValuationAsOfUtc.HasValue;
         return _valuations.TryGetValue(portfolioId, out var valuation) && valuation.ValuationAsOfUtc.HasValue && valuation.ValuationAsOfUtc.Value > risk.RiskAsOfUtc.Value;
+    }
+
+    /// <summary>
+    /// Republishes valuation snapshots whose freshness changed to stale due to time passing
+    /// (no new ticks). Does not compute risk and does not fabricate prices.
+    /// </summary>
+    public async Task RepublishStaleValuationsAsync(CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var staleAfter = TimeSpan.FromSeconds(Math.Clamp(options.Value.LiveStaleAfterSeconds, 5, 3600));
+        foreach (var kv in _valuations)
+        {
+            var current = kv.Value;
+            if (current.Freshness != "live" || !current.ValuationAsOfUtc.HasValue) continue;
+            if (now - current.ValuationAsOfUtc.Value <= staleAfter) continue;
+            var stale = current with { Freshness = "stale" };
+            if (_valuations.TryUpdate(kv.Key, stale, current))
+            {
+                try
+                {
+                    await publisher.PublishValuationAsync(stale, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Stale valuation republish failed for portfolio {PortfolioId}", kv.Key);
+                }
+            }
+        }
     }
 
     // test seam

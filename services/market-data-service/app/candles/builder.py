@@ -37,6 +37,7 @@ class _OpenCandle:
     seen_trade_ids: set[str]
     venue_symbol: str | None = None
     quote_asset: str | None = None
+    last_update_ms: int | None = None
 
     def to_bar(self, *, is_closed: bool) -> CandleBar:
         return CandleBar(
@@ -54,6 +55,7 @@ class _OpenCandle:
             is_closed=is_closed,
             venue_symbol=self.venue_symbol,
             quote_asset=self.quote_asset,
+            last_update_ms=self.last_update_ms,
         )
 
 
@@ -126,6 +128,8 @@ class CandleBuilder:
                 current.trade_count += 1
                 # keep the most recent provenance flags; source stays the bar's source
                 current.delayed_flag = bool(tick.delayed_flag)
+                if tick.ts_utc_ms is not None:
+                    current.last_update_ms = tick.ts_utc_ms
                 events.append(CandleEvent("candle_update", current.to_bar(is_closed=False)))
                 self._emit(events, on_event)
                 return events
@@ -190,6 +194,7 @@ class CandleBuilder:
             seen_trade_ids={trade_id},
             venue_symbol=getattr(tick, "venue_symbol", None),
             quote_asset=getattr(tick, "quote_asset", None),
+            last_update_ms=tick.ts_utc_ms,
         )
 
     @staticmethod

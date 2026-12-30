@@ -20,6 +20,7 @@ public sealed class PortfolioRiskRecalculationService(
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
         {
             if (!options.Value.Enabled) continue;
+            await tracker.RepublishStaleValuationsAsync(stoppingToken).ConfigureAwait(false);
             await RunOnceAsync(stoppingToken).ConfigureAwait(false);
         }
     }

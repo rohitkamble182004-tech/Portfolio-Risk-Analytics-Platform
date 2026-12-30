@@ -129,6 +129,25 @@ class CapturingPublisher:
 
 
 @pytest.mark.asyncio
+def test_candle_update_carries_last_update_time_from_tick():
+    b = CandleBuilder()
+    ts = 1_700_000_000_000 + 12_000  # 12s into bucket
+    events = b.ingest_tick(
+        Tick(symbol="BTC-USD", provider="binance", price=100.0, volume=1.0, ts_utc_ms=ts,
+             source="binance", delayed_flag=False, venue_symbol="BTCUSDT", quote_asset="USDT"),
+        "1m",
+    )
+    assert events
+    candle = events[-1].candle
+    # last update must be the tick time, not the bucket open
+    assert candle.last_update_ms == ts
+    assert candle.t == "2023-11-14T22:13:00Z"  # bucket open
+    payload = candle.to_dict()
+    assert payload["lastUpdateMs"] == ts
+    assert payload["lastUpdateUtc"] != payload["t"]
+
+
+@pytest.mark.asyncio
 async def test_gap_triggers_reconciliation_inserts_provider_candles_and_resumes():
     # 00:01 closed, then tick jumps to 00:04 (missing 00:02,00:03)
     reg = FakeRegistry([
