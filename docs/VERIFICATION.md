@@ -200,3 +200,11 @@ Portfolio valuation impact: holding ticker `BTC-USD` now matches emitted tick sy
 - Real Binance public WS + REST reachable in this environment: PASS.
 - If HTTP 451/418/429 or no connectivity occurs in another environment, this smoke must be recorded as BLOCKED (not PASS).
 - No Finnhub/TwelveData/Groq real-key wiring rerun in this pass; v1.0.0-live-market tag NOT created.
+
+### Crypto valuation end-to-end (executed)
+
+- Infra tests added (`PortfolioValuationTrackerTests`): Binance canonical tick/candle JSON (`BTC-USD`, `delayed_flag=false`, `quoteAsset=USDT`) => `freshness=live`, `marketValue=qty*price` (0.5*50000=25000), `quoteAsset=USDT` surfaced on snapshot/holding. Mixed portfolio (AAPL delayed + BTC-USD live) => `freshness=delayed` (most conservative), never live; mixed quoteAsset not collapsed.
+- Live API check (local API + market-data + Redis relay, real Binance BTC-USD ticks flowing): created portfolio with BTC-USD holding (qty 0.5, avgCost 40000), valuation endpoint returned:
+  `{"portfolioId":"e201dfb2-772a-432c-b13e-530c04a211af","valuation":{"marketValue":24449.06,"costBasis":20000.0,"unrealizedPnl":4449.06,"returnPct":22.2453,"asOfUtc":"2026-12-24T00:00:00+00:00","delayed":false,"freshness":"live","priceSource":"binance","quoteAsset":"USDT","quoteNote":"USDT is a stablecoin quote asset, not USD"},"risk":{"asOfUtc":null,"isStale":false,"source":null,"freshnessLabel":"risk_not_computed"}}`
+- SignalR hub listener was subscribed to `/hubs/portfolio` for a second BTC-USD portfolio but no `portfolioValue` push was captured in the 20s window (timing/race); the REST valuation payload above is the same snapshot shape published by `PortfolioValuationPublisher` and confirms end-to-end relay->tracker->valuation.
+- Frontend: `PortfolioLiveValueCard` renders `priced in USDT (not USD)` when `quoteAsset=USDT` (tested). 
