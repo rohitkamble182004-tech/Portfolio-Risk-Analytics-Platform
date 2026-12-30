@@ -101,7 +101,64 @@ close; reconnect restores active subscriptions; gap is logged and no synthetic t
 published; ticks publish to `market:tick:{SYMBOL}` and `market:tick:all` with
 `source` + `delayed_flag=true`.
 
-**Phase 3+ caveat (still applies):** Finnhub one-connection limit per API key; before any
+## Phase 3: OHLCV candle aggregation + reconnect reconciliation (`feature/live-market-phase3`)
+
+No frontend changes. No risk/EOD path changes.
+
+**Candle builder** (`services/market-data-service/app/candles/builder.py`): hardened,
+lock-guarded, keyed by `(symbol, interval)`. Intervals: `1m,5m,15m,30m,1h,4h,1d,1w`
+(bucket = `ts_utc_ms // interval_ms * interval_ms`). Directional rollover only
+(`bucket > current` closes the current bar and opens a new one); late/older-bucket
+ticks are dropped (open bar unaffected). Trade-id dedupe (stable key from
+source+symbol+ts+price+volume) prevents double-counting; volume is accumulated
+from tick volume.
+
+**Events / Redis channel contract** (every event carries `source` + `delayedFlag`):
+- `candle_update` (open bar, every accepted tick): `market:candle:live:{SYMBOL}:{INTERVAL}`
+- `candle_close` (finalized bar, on bucket rollover only): `market:candle:{SYMBOL}:{INTERVAL}`
+
+Payload shape:
+```json
+{
+  "type": "candle_close",
+  "channel": "market:candle:AAPL:1m",
+  "candle": {
+    "symbol":"AAPL","interval":"1m","t":"2026-12-30T14:01:00Z","bucketStartMs":...,
+    "o":...,"h":...,"l":...,"c":...,"v":...,"tradeCount":...,
+    "source":"finnhub","delayedFlag":true,"isClosed":true
+  }
+}
+```
+
+**Gap detection + reconciliation (critical):** expected next bucket is tracked per
+`(symbol, interval)`. If a tick arrives beyond `expected+1`, the builder closes the
+previous real bar but does **not** open a bar across the gap. The service fetches the
+missing window from the Phase 1 history endpoint (`ProviderRegistry.get_history`) for
+the same symbol/interval, records reconciled buckets as closed, then retries the
+triggering tick. On reconnect, a recent-window reconciliation runs for active symbols.
+
+**Honesty rules:** no candle ever spans a data gap; no carried-forward close is emitted.
+If reconciliation fails or returns missing buckets, the window is marked **degraded**
+(quality-gate vocabulary: `reconciliation_*` reason) and the triggering tick is
+dropped rather than fabricated. Delayed feeds remain `delayedFlag=true` and are never
+labeled live.
+
+**Roll-up:** closed `1m` bars produce `5m/15m/30m/1h` candles (`rollup.py`). Higher
+timeframes emit a close only when all constituent 1m buckets are present; an
+incomplete (gapped) window is not emitted.
+
+**Gap-reconciliation flow:**
+```text
+tick arrives (bucket > expected+1)
+  -> close previous real bar (emit candle_close)
+  -> DO NOT open new bucket
+  -> fetch missing window via Phase 1 /history (same provider/interval)
+       -> ok, all buckets present: mark closed buckets, retry tick, resume
+       -> fail/missing: mark window degraded (no carried close), drop tick
+reconnect -> resubscribe active symbols -> reconcile recent window per active symbol/interval
+```
+
+**Phase 4+ caveat (still applies):** Finnhub one-connection limit per API key; before any
 realtime redistribution confirm plan/licensing (free tier is delayed/restricted).
 
 ## Current status (launch)

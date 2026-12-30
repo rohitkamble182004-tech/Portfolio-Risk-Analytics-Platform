@@ -7,19 +7,41 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from .finnhub_ws import FinnhubStreamManager
+from .models import Tick
 from .redis_bus import NullTickPublisher, RedisTickPublisher, TickPublisher
 from .registry import SubscriptionRegistry
 
 logger = logging.getLogger(__name__)
 
 
+class _FanoutTickPublisher:
+    """Publishes ticks to Redis (if configured) and also forwards to an in-process hook."""
+
+    def __init__(self, inner: TickPublisher, on_tick: Callable[[Tick], Awaitable[None]] | None = None) -> None:
+        self._inner = inner
+        self._on_tick = on_tick
+
+    async def publish_tick(self, tick: Tick) -> None:
+        await self._inner.publish_tick(tick)
+        if self._on_tick is not None:
+            try:
+                await self._on_tick(tick)
+            except Exception:
+                logger.exception("streaming_tick_hook_failed symbol=%s", tick.symbol)
+
+    async def close(self) -> None:
+        await self._inner.close()
+
+
 class StreamingService:
-    def __init__(self) -> None:
+    def __init__(self, on_tick: Callable[[Tick], Awaitable[None]] | None = None) -> None:
         self.registry = SubscriptionRegistry()
-        self.publisher: TickPublisher = self._build_publisher()
+        inner = self._build_publisher()
+        self.publisher: TickPublisher = _FanoutTickPublisher(inner, on_tick=on_tick)
+        self._redis_configured = not isinstance(inner, NullTickPublisher)
         self.finnhub = FinnhubStreamManager(
             api_key=os.environ.get("FINNHUB_API_KEY", ""),
             registry=self.registry,
@@ -59,7 +81,7 @@ class StreamingService:
             "streaming": True,
             "providers": [self.finnhub.health.to_dict()],
             "subscriptions": self.registry.snapshot(),
-            "redis": "configured" if not isinstance(self.publisher, NullTickPublisher) else "not_configured",
+            "redis": "configured" if self._redis_configured else "not_configured",
             "channels": {"perSymbol": "market:tick:{SYMBOL}", "fanout": "market:tick:all"},
         }
 

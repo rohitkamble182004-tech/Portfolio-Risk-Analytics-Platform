@@ -11,9 +11,20 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 
+from .candles.service import CandleAggregationService
 from .models import ProviderError, UpstreamUnavailable
 from .registry import ProviderRegistry
 from .streaming.service import StreamingService
+
+
+def _build_services(registry: ProviderRegistry | None = None) -> tuple[ProviderRegistry, CandleAggregationService, StreamingService]:
+    reg = registry or ProviderRegistry.from_env()
+    candles = CandleAggregationService(reg)
+    streaming = StreamingService(on_tick=candles.handle_tick)
+    candles.set_active_symbols_provider(lambda: streaming.registry.active_symbols(provider="finnhub"))
+    # On reconnect, reconcile recent window for active symbols (no fabricated fills).
+    streaming.finnhub._on_reconnected = candles.reconcile_active_symbols  # type: ignore[attr-defined]
+    return reg, candles, streaming
 
 
 @asynccontextmanager
@@ -21,18 +32,23 @@ async def lifespan(app: FastAPI):
     # Ensure state exists even if tests swapped it before startup.
     if not hasattr(app.state, "registry"):
         app.state.registry = ProviderRegistry.from_env()
-    if not hasattr(app.state, "streaming"):
-        app.state.streaming = StreamingService()
+    if not hasattr(app.state, "candles") or not hasattr(app.state, "streaming"):
+        reg, candles, stream = _build_services(app.state.registry)
+        app.state.registry = reg
+        app.state.candles = candles
+        app.state.streaming = stream
     yield
     streaming = getattr(app.state, "streaming", None)
+    candles = getattr(app.state, "candles", None)
     if streaming is not None:
         await streaming.close()
+    if candles is not None:
+        await candles.close()
 
 
-app = FastAPI(title="PortfolioRisk Market Data Service", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="PortfolioRisk Market Data Service", version="0.3.0", lifespan=lifespan)
 # Eager defaults so tests can swap app.state.registry without entering lifespan.
-app.state.registry = ProviderRegistry.from_env()
-app.state.streaming = StreamingService()
+app.state.registry, app.state.candles, app.state.streaming = _build_services()
 
 
 def registry(request: Request) -> ProviderRegistry:
@@ -43,13 +59,18 @@ def streaming(request: Request) -> StreamingService:
     return request.app.state.streaming
 
 
+def candles(request: Request):
+    return request.app.state.candles
+
+
 @app.get("/health")
 def health(request: Request) -> dict[str, object]:
     return {
         "status": "ok",
         "service": "market-data-service",
-        "phase": 2,
+        "phase": 3,
         "streaming": request.app.state.streaming.status(),
+        "candles": request.app.state.candles.status(),
     }
 
 

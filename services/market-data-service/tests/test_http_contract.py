@@ -30,8 +30,10 @@ def test_health(client):
     body = response.json()
     assert body["status"] == "ok"
     assert body["service"] == "market-data-service"
-    assert body["phase"] == 2
+    assert body["phase"] == 3
     assert body["streaming"]["streaming"] is True
+    assert "candles" in body
+    assert body["candles"]["channels"]["close"] == "market:candle:{SYMBOL}:{INTERVAL}"
     assert body["streaming"]["channels"]["fanout"] == "market:tick:all"
 
 

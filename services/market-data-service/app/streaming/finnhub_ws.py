@@ -84,6 +84,7 @@ class FinnhubStreamManager:
         backoff_max_seconds: float = 30.0,
         jitter_ratio: float = 0.2,
         name: str = "finnhub",
+        on_reconnected: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.api_key = (api_key or "").strip()
         self.registry = registry
@@ -95,6 +96,7 @@ class FinnhubStreamManager:
         self.backoff_max_seconds = backoff_max_seconds
         self.jitter_ratio = jitter_ratio
         self.name = name
+        self._on_reconnected = on_reconnected
 
         self.health = ProviderHealth(provider=name)
         self._ws: WebSocketLike | None = None
@@ -221,16 +223,25 @@ class FinnhubStreamManager:
                 self.health.last_connect_ts = _utc_now_iso()
                 self.health.last_error = None
                 self._connected.set()
-                if attempt > 1:
+                reconnected = attempt > 1
+                if reconnected:
                     logger.warning(
                         "stream_reconnected provider=%s attempt=%d last_tick_ts=%s gap_logged=true fabricated_ticks=false",
                         self.name,
                         attempt,
                         self.health.last_tick_ts,
                     )
+                reconnect_attempt = attempt
                 attempt = 0
                 self.health.reconnect_attempts = 0
                 await self._resubscribe_all()
+                if reconnected and self._on_reconnected is not None:
+                    # Reconnect reconciliation hook: caller must fetch missing windows and
+                    # mark gaps degraded on failure. No ticks are fabricated here.
+                    try:
+                        await self._on_reconnected()
+                    except Exception:
+                        logger.exception("stream_reconnect_hook_failed provider=%s attempt=%d", self.name, reconnect_attempt)
                 await self._read_loop(ws)
             except asyncio.CancelledError:
                 raise
