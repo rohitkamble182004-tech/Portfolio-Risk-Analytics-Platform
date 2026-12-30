@@ -3,7 +3,7 @@
 // provider keys and no fabricated prices.
 
 import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
-import { apiClient } from "./apiClient";
+import { apiClient, ApiClientError } from "./apiClient";
 import { authApi } from "./authApi";
 
 export const MARKET_INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"] as const;
@@ -120,17 +120,43 @@ function toCanonicalCandle(item: any): MarketCandle | null {
 export const marketApi: MarketApiClient = {
   async getHistory(symbol, interval, range) {
     const url = `${marketOrigin()}/api/market/history/${encodeURIComponent(symbol)}`;
-    const data = await apiClient.get<any>(url, { interval, range });
-    const candles = Array.isArray(data?.candles)
-      ? data.candles.map(toCanonicalCandle).filter((c: MarketCandle | null): c is MarketCandle => c !== null)
-      : [];
-    return {
-      status: data?.status ?? "unavailable",
-      candles,
-      source: data?.source,
-      delayed: Boolean(data?.delayed ?? true),
-      reason: data?.reason,
-    };
+    try {
+      const data = await apiClient.get<any>(url, { interval, range });
+      const candles = Array.isArray(data?.candles)
+        ? data.candles.map(toCanonicalCandle).filter((c: MarketCandle | null): c is MarketCandle => c !== null)
+        : [];
+      return {
+        status: data?.status ?? "unavailable",
+        candles,
+        source: data?.source,
+        delayed: Boolean(data?.delayed ?? true),
+        reason: data?.reason,
+      };
+    } catch (err: any) {
+      const body = err?.body ?? err?.detail;
+      if (err?.status === 422 && body?.status === "insufficient_data") {
+        return {
+          status: "insufficient_data",
+          candles: [],
+          source: body?.source,
+          delayed: Boolean(body?.delayed ?? true),
+          reason: body?.reason ?? body?.quality?.reason ?? "insufficient_data",
+        };
+      }
+      // 400 ProblemDetails (field validation) - surface field message
+      if (err?.status === 400 && body?.errors && typeof body.errors === "object") {
+        const messages = Object.entries(body.errors as Record<string, string[]>)
+          .flatMap(([field, msgs]) => (Array.isArray(msgs) ? msgs.map((m) => `${field}: ${m}`) : []));
+        throw new ApiClientError({
+          status: 400,
+          message: messages[0] ?? (body?.title || "Invalid market history request."),
+          code: "validation_error",
+          detail: body.errors,
+          body,
+        });
+      }
+      throw err;
+    }
   },
 
   async getQuote(symbol) {

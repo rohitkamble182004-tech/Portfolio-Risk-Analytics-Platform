@@ -132,16 +132,41 @@ describe("CandleChart", () => {
     expect(screen.getByTestId("connection-badge")).toHaveTextContent("Reconnecting");
   });
 
-  it("shows insufficient-data state for empty series without fabricating candles", async () => {
+  it("shows insufficient-data empty state (not error) for 422 insufficient_data with delayed label", async () => {
     const hub = new MockHub();
-    const api = new MockApi({ status: "insufficient_data", candles: [], reason: "insufficient_bars:0<20" });
+    const api = new MockApi({ status: "insufficient_data", candles: [], reason: "insufficient_bars:0<20", delayed: true });
 
     render(<CandleChart symbol="AAPL" interval="1m" hub={hub} api={api} rendererFactory={() => new MockRenderer()} />);
 
-    await waitFor(() => expect(screen.getByTestId("insufficient-data")).toHaveTextContent("insufficient data for this window"));
+    await waitFor(() => expect(screen.getByTestId("insufficient-data")).toHaveTextContent("No chart data available"));
+    expect(screen.getByTestId("insufficient-data")).toHaveTextContent("insufficient_bars:0<20");
+    expect(screen.getByTestId("insufficient-data")).toHaveTextContent("Data is delayed");
+    expect(screen.queryByTestId("field-error")).toBeNull();
+    // delayed label is visible; badge must never claim Live
+    expect(screen.getByTestId("connection-badge")).not.toHaveTextContent("Live");
     expect(MockRenderer.instances).toHaveLength(0);
     expect(screen.queryByTestId("ohlc-readout")).toBeNull();
     expect(hub.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("renders inline field error for 400 ProblemDetails (not generic no-data)", async () => {
+    const hub = new MockHub();
+    const api: MarketApiClient = {
+      getHistory: jest.fn(async () => {
+        const err: any = new Error("Interval 'banana' is not supported.");
+        err.status = 400;
+        err.code = "validation_error";
+        err.body = { title: "Invalid market history request.", status: 400, errors: { interval: ["Interval 'banana' is not supported."] } };
+        throw err;
+      }),
+      getQuote: jest.fn(async (): Promise<MarketQuote> => ({ symbol: "AAPL", status: "ok" })),
+      searchSymbols: jest.fn(async (): Promise<MarketSymbolResult[]> => []),
+    };
+
+    render(<CandleChart symbol="AAPL" interval="1m" hub={hub} api={api} rendererFactory={() => new MockRenderer()} />);
+
+    await waitFor(() => expect(screen.getByTestId("field-error")).toHaveTextContent("interval: Interval 'banana' is not supported."));
+    expect(screen.queryByTestId("insufficient-data")).toBeNull();
   });
 
   it("surfaces a gap without inserting fabricated bars", async () => {
@@ -155,7 +180,7 @@ describe("CandleChart", () => {
     // Jump 2 buckets ahead (00:05 after 00:02) -> gap, no synthetic bars.
     hub.emitUpdate(event(5, 105));
 
-    expect(screen.getByTestId("insufficient-data")).toHaveTextContent("insufficient data for this window");
+    expect(screen.getByTestId("insufficient-data")).toHaveTextContent("No chart data available");
     expect(MockRenderer.instances[0].data).toHaveLength(countBefore);
   });
 });

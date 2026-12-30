@@ -42,6 +42,7 @@ export default function CandleChart({
   const [gap, setGap] = useState(false);
   const [source, setSource] = useState<string | undefined>(undefined);
   const [reason, setReason] = useState<string | undefined>(undefined);
+  const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [, setSessionTick] = useState(0);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -63,6 +64,7 @@ export default function CandleChart({
     setGap(false);
     setStreamDown(false);
     setReason(undefined);
+    setFieldError(undefined);
     candlesRef.current = [];
     setCandles([]);
 
@@ -110,6 +112,8 @@ export default function CandleChart({
         const history = await activeApi.getHistory(symbol, interval, "3mo");
         if (cancelled) return;
         if (history.status !== "ok" || history.candles.length === 0) {
+          setDelayedFlag(history.delayed ?? true);
+          setSource(history.source);
           setPhase("insufficient_data");
           setReason(history.reason ?? "insufficient_data_for_this_window");
           return;
@@ -129,8 +133,19 @@ export default function CandleChart({
           setStreamDown(true);
           setReason("upstream_subscription_failed");
         }
-      } catch {
+      } catch (err: any) {
         if (cancelled) return;
+        const status = err?.status;
+        const body = err?.body ?? err?.detail;
+        if (status === 400 && (body?.errors || err?.code === "validation_error")) {
+          const messages = body?.errors
+            ? Object.entries(body.errors as Record<string, unknown>).flatMap(([f, m]) => (Array.isArray(m) ? (m as string[]).map((x) => `${f}: ${x}`) : [`${f}: ${String(m)}`]))
+            : [err?.message ?? "Invalid request"];
+          setFieldError(messages.join("; ") || err?.message || "Invalid request");
+          setPhase("insufficient_data");
+          setReason("invalid_request");
+          return;
+        }
         if (candlesRef.current.length === 0) {
           setPhase("insufficient_data");
           setReason("insufficient_data_for_this_window");
@@ -188,9 +203,14 @@ export default function CandleChart({
       {phase === "connecting" && (
         <div data-testid="connecting-state" className="market-chart__state">connecting…</div>
       )}
-      {(phase === "insufficient_data" || gap) && (
+      {fieldError && (
+        <div data-testid="field-error" className="market-chart__state market-chart__state--error">
+          {fieldError}
+        </div>
+      )}
+      {!fieldError && (phase === "insufficient_data" || gap) && (
         <div data-testid="insufficient-data" className="market-chart__state">
-          insufficient data for this window{reason ? ` (${reason})` : ""} — no synthetic candles are shown
+          No chart data available{reason ? ` (${reason})` : ""}. {delayedFlag ? "Data is delayed." : ""} No synthetic candles are shown.
         </div>
       )}
 

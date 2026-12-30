@@ -9,18 +9,21 @@ export class ApiClientError extends Error {
   public status: number;
   public code?: string;
   public detail?: unknown;
+  public body?: unknown;
 
-  constructor({ status, message, code, detail }: {
+  constructor({ status, message, code, detail, body }: {
     status: number;
     message: string;
     code?: string;
     detail?: unknown;
+    body?: unknown;
   }) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
     this.detail = detail;
+    this.body = body;
     Object.setPrototypeOf(this, ApiClientError.prototype);
   }
 }
@@ -131,6 +134,7 @@ function buildClient(): AxiosInstance {
           "An unexpected error occurred",
         code: data?.code,
         detail: data?.detail,
+        body: data,
       });
 
       if (process.env.NODE_ENV === "development") {
