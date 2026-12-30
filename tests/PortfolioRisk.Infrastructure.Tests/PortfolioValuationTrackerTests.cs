@@ -173,9 +173,12 @@ public sealed class PortfolioValuationTrackerTests
         var scopeFactory = Substitute.For<IServiceScopeFactory>();
         var scope = Substitute.For<IServiceScope>();
         var sp = Substitute.For<IServiceProvider>();
+        var tenantContext = Substitute.For<PortfolioRisk.Application.Abstractions.ITenantContext>();
+        tenantContext.BeginSystemContext(Arg.Any<string>(), Arg.Any<Guid?>()).Returns(Substitute.For<IDisposable>());
         scopeFactory.CreateScope().Returns(scope);
         scope.ServiceProvider.Returns(sp);
         sp.GetService(typeof(IPortfolioRepository)).Returns(repo);
+        sp.GetService(typeof(PortfolioRisk.Application.Abstractions.ITenantContext)).Returns(tenantContext);
 
         var options = Options.Create(new PortfolioValuationOptions { DebounceMilliseconds = debounceMs, Enabled = true, RiskRecalcIntervalSeconds = 60 });
         var tracker = new PortfolioValuationTracker(scopeFactory, publisher, options, NullLogger<PortfolioValuationTracker>.Instance);
@@ -272,6 +275,14 @@ public sealed class PortfolioValuationTrackerTests
         snap.ValuationAsOfUtc.Should().Be(newer);
         snap.MarketValue.Should().Be(50000m);
         snap.Freshness.Should().Be("live");
+    }
+
+    [Fact]
+    public async Task RepublishStaleValuationsAsync_skips_when_no_snapshot_or_not_live()
+    {
+        var (tracker, publisher, _) = CreateTracker(debounceMs: 60);
+        await tracker.RepublishStaleValuationsAsync();
+        await publisher.DidNotReceive().PublishValuationAsync(Arg.Any<PortfolioValuationSnapshot>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

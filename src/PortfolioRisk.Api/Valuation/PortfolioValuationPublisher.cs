@@ -4,12 +4,13 @@ using PortfolioRisk.Application.PortfolioValuation;
 
 namespace PortfolioRisk.Api.Valuation;
 
-public sealed class PortfolioValuationPublisher(IHubContext<PortfolioHub> hub) : IPortfolioValuationPublisher
+public sealed class PortfolioValuationPublisher(IHubContext<PortfolioHub> hub, ILogger<PortfolioValuationPublisher> logger) : IPortfolioValuationPublisher
 {
-    public Task PublishValuationAsync(PortfolioValuationSnapshot valuation, CancellationToken cancellationToken = default)
+    public async Task PublishValuationAsync(PortfolioValuationSnapshot valuation, CancellationToken cancellationToken = default)
     {
         var group = PortfolioHub.GroupName(valuation.PortfolioId);
-        return hub.Clients.Group(group).SendAsync("portfolioValue", new
+        logger.LogDebug("Portfolio valuation publish: portfolio={PortfolioId} group={Group} freshness={Freshness} asOf={AsOfUtc}", valuation.PortfolioId, group, valuation.Freshness, valuation.ValuationAsOfUtc);
+        await hub.Clients.Group(group).SendAsync("portfolioValue", new
         {
             portfolioId = valuation.PortfolioId,
             marketValue = valuation.MarketValue,

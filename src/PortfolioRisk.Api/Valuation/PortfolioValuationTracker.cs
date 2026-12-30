@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
+using PortfolioRisk.Application.Abstractions;
 using PortfolioRisk.Application.PortfolioValuation;
 using PortfolioRisk.Application.PortfolioManagement;
 using PortfolioRisk.Domain;
@@ -71,6 +72,8 @@ public sealed class PortfolioValuationTracker(
         try
         {
             using var scope = scopeFactory.CreateScope();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            using var _ = tenantContext.BeginSystemContext("live valuation: resolve portfolios by ticker");
             var repo = scope.ServiceProvider.GetRequiredService<IPortfolioRepository>();
             affected = await repo.ListByHoldingTickerAsync(symbol, cancellationToken).ConfigureAwait(false);
         }
@@ -80,6 +83,7 @@ public sealed class PortfolioValuationTracker(
             return;
         }
 
+        logger.LogDebug("Valuation price {Symbol} affected portfolios={Count}", symbol, affected.Count);
         foreach (var portfolio in affected)
             SchedulePortfolio(portfolio);
     }
@@ -114,6 +118,8 @@ public sealed class PortfolioValuationTracker(
         {
             if (!_portfolioOrganizations.TryGetValue(portfolioId, out var orgId)) return;
             using var scope = scopeFactory.CreateScope();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            using var _ = tenantContext.BeginSystemContext("live valuation: load portfolio for publish");
             var repo = scope.ServiceProvider.GetRequiredService<IPortfolioRepository>();
             var portfolio = await repo.FindAsync(portfolioId, orgId, CancellationToken.None).ConfigureAwait(false);
             if (portfolio is null) return;
