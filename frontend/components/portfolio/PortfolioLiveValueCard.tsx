@@ -63,7 +63,7 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
 
     const fetchSnapshot = async () => {
       try {
-        const data: any = await apiClient.get(`/api/v1/portfolios/${portfolioId}/valuation`);
+        const data: any = await apiClient.get(`/portfolios/${portfolioId}/valuation`);
         if (!cancelled) applyValuation(data);
       } catch {
         // keep last known snapshot
@@ -194,7 +194,7 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
             style={{ marginTop: 8 }}
             onClick={async () => {
               try {
-                const data: any = await apiClient.post(`/api/v1/portfolios/${portfolioId}/risk/recalculate`, {});
+                const data: any = await apiClient.post(`/portfolios/${portfolioId}/risk/recalculate`, {});
                 setRisk({ asOfUtc: data?.riskAsOfUtc, isStale: false, freshnessLabel: "computed", source: data?.source });
               } catch {
                 // leave previous risk freshness visible
