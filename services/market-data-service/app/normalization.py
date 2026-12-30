@@ -54,8 +54,11 @@ RANGE_DURATIONS: dict[str, timedelta] = {
     "1d": timedelta(days=1),
     "1w": timedelta(weeks=1),
     "1m": timedelta(days=30),
+    "1mo": timedelta(days=30),
     "3m": timedelta(days=90),
+    "3mo": timedelta(days=90),
     "6m": timedelta(days=180),
+    "6mo": timedelta(days=180),
     "1y": timedelta(days=365),
     "5y": timedelta(days=365 * 5),
 }

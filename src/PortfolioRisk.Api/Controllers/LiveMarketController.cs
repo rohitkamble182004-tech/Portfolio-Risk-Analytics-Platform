@@ -22,6 +22,7 @@ public sealed class LiveMarketController(ILiveMarketDataProxy proxy, ICurrentUse
 {
     private static readonly Regex ValidSymbol = new("^[A-Z0-9][A-Z0-9._-]{0,31}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly string[] AllowedIntervals = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
+    private static readonly string[] AllowedRanges = ["1d", "1w", "1m", "1mo", "3m", "3mo", "6m", "6mo", "1y", "5y"];
 
     [HttpGet("symbols")]
     public async Task<IActionResult> Symbols([FromQuery] string? q, CancellationToken cancellationToken)
@@ -59,19 +60,34 @@ public sealed class LiveMarketController(ILiveMarketDataProxy proxy, ICurrentUse
         CancellationToken cancellationToken)
     {
         if (!TryGetOrganizationId(out var orgId)) return Unauthorized();
-        if (!ValidSymbol.IsMatch((symbol ?? string.Empty).Trim().ToUpperInvariant()))
-            return BadRequest(new { error = "invalid_symbol", status = "unavailable" });
+        var normalizedSymbol = (symbol ?? string.Empty).Trim().ToUpperInvariant();
+        if (!ValidSymbol.IsMatch(normalizedSymbol))
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["symbol"] = [$"Symbol '{symbol}' is invalid."]
+            }) { Title = "Invalid market history request.", Status = StatusCodes.Status400BadRequest });
+
         var intervalValue = string.IsNullOrWhiteSpace(interval) ? "1d" : interval.Trim().ToLowerInvariant();
         if (!AllowedIntervals.Contains(intervalValue, StringComparer.Ordinal))
-            return BadRequest(new { error = $"unsupported_interval:{intervalValue}", status = "unavailable" });
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["interval"] = [$"Interval '{intervalValue}' is not supported."]
+            }) { Title = "Invalid market history request.", Status = StatusCodes.Status400BadRequest });
 
-        var normalized = (symbol ?? string.Empty).Trim().ToUpperInvariant();
+        var rangeValue = string.IsNullOrWhiteSpace(range) ? null : range.Trim().ToLowerInvariant();
+        if (rangeValue is not null && !AllowedRanges.Contains(rangeValue, StringComparer.Ordinal))
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["range"] = [$"Range '{rangeValue}' is not supported."]
+            }) { Title = "Invalid market history request.", Status = StatusCodes.Status400BadRequest });
+
+        var normalized = normalizedSymbol;
         var payload = await proxy.GetAsync(
             $"history/{Uri.EscapeDataString(normalized)}",
             orgId,
             cancellationToken,
             ("interval", intervalValue),
-            ("range", range ?? string.Empty),
+            ("range", rangeValue ?? string.Empty),
             ("start", start ?? string.Empty),
             ("end", end ?? string.Empty),
             ("provider", provider ?? string.Empty));

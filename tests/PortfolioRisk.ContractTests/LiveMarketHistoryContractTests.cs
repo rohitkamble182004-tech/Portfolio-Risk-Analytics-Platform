@@ -158,6 +158,61 @@ public sealed class LiveMarketHistoryContractTests
     }
 
     [Fact]
+    public async Task History_endpoint_accepts_supported_interval_and_range_and_forwards_query()
+    {
+        var proxy = Substitute.For<ILiveMarketDataProxy>();
+        proxy.GetAsync(Arg.Any<string>(), OrganizationId, Arg.Any<CancellationToken>(), Arg.Any<(string, string)[]>())
+            .Returns(Parse($"{{\"symbol\":\"AAPL\",\"interval\":\"1d\",\"range\":\"3mo\",\"status\":\"ok\",\"source\":\"twelvedata\",\"provider\":\"twelvedata\",\"delayed\":true,\"quality\":{{\"isDegraded\":false,\"reason\":null}},\"candles\":{BuildCandles(false)},\"attempts\":[]}}"));
+
+        using var factory = CreateFactory(proxy);
+        using var client = AuthenticatedClient(factory);
+        var response = await client.GetAsync("/api/market/history/AAPL?interval=1d&range=3mo");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        await proxy.Received(1).GetAsync(
+            "history/AAPL",
+            OrganizationId,
+            Arg.Any<CancellationToken>(),
+            Arg.Is<(string, string)[]>(q =>
+                q.Any(x => x.Item1 == "interval" && x.Item2 == "1d") &&
+                q.Any(x => x.Item1 == "range" && x.Item2 == "3mo")));
+    }
+
+    [Fact]
+    public async Task History_endpoint_returns_problem_details_for_invalid_interval()
+    {
+        var proxy = Substitute.For<ILiveMarketDataProxy>();
+        using var factory = CreateFactory(proxy);
+        using var client = AuthenticatedClient(factory);
+
+        var response = await client.GetAsync("/api/market/history/AAPL?interval=banana&range=3mo");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+        root.GetProperty("title").GetString().Should().NotBeNullOrWhiteSpace();
+        root.GetProperty("errors").GetProperty("interval")[0].GetString().Should().Contain("banana");
+        await proxy.DidNotReceiveWithAnyArgs().GetAsync(default!, default, default);
+    }
+
+    [Fact]
+    public async Task History_endpoint_returns_problem_details_for_invalid_range()
+    {
+        var proxy = Substitute.For<ILiveMarketDataProxy>();
+        using var factory = CreateFactory(proxy);
+        using var client = AuthenticatedClient(factory);
+
+        var response = await client.GetAsync("/api/market/history/AAPL?interval=1d&range=99y");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+        root.GetProperty("title").GetString().Should().NotBeNullOrWhiteSpace();
+        root.GetProperty("errors").GetProperty("range")[0].GetString().Should().Contain("99y");
+        await proxy.DidNotReceiveWithAnyArgs().GetAsync(default!, default, default);
+    }
+
+    [Fact]
     public async Task Quote_symbols_and_providers_endpoints_proxy_successfully()
     {
         var proxy = Substitute.For<ILiveMarketDataProxy>();
