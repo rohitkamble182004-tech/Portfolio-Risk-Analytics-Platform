@@ -55,9 +55,16 @@ public sealed class MarketRedisRelay(
 
     private string? ResolveRedisUrl()
     {
-        if (!string.IsNullOrWhiteSpace(options.Value.RedisUrl)) return options.Value.RedisUrl;
-        var env = Environment.GetEnvironmentVariable("REDIS_URL");
-        return string.IsNullOrWhiteSpace(env) ? null : env.Trim();
+        var raw = !string.IsNullOrWhiteSpace(options.Value.RedisUrl) ? options.Value.RedisUrl : Environment.GetEnvironmentVariable("REDIS_URL");
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        raw = raw.Trim();
+        // Accept redis://host:port/db URLs; StackExchange.Redis expects host:port configuration.
+        if (Uri.TryCreate(raw, UriKind.Absolute, out var uri) && (uri.Scheme == "redis" || uri.Scheme == "rediss"))
+        {
+            var hostPort = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+            return string.IsNullOrEmpty(uri.UserInfo) ? hostPort : $"{hostPort},password={uri.UserInfo.Split(':').Last()}";
+        }
+        return raw;
     }
 
     private void OnMessage(RedisChannel channel, RedisValue value)
