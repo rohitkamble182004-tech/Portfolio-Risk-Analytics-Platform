@@ -1,4 +1,4 @@
-// Phase4F permission checks from verified `GET /api/v1/auth/me` (`MeResponse.permissions`).
+// Phase4F permission checks from verified `GET /auth/me` (`MeResponse.permissions`) via apiClient.
 // Backend remains the authoritative authorization boundary; this only hides UI.
 
 import { useEffect, useState, useCallback } from "react";

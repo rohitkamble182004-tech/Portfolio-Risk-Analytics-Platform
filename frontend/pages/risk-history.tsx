@@ -1,4 +1,4 @@
-// Phase4F Risk history UI — surfaces GET /api/v1/portfolios/{portfolioId}/risk-history(+/{id}).
+// Phase4F Risk history UI — surfaces GET /portfolios/{portfolioId}/risk-history(+/{id}) via apiClient.
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { NextPage } from "next";

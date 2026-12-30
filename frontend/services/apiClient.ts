@@ -45,10 +45,40 @@ export interface PaginatedResponse<T> {
 
 /* ─── Config ─────────────────────────────────────────────────────────────── */
 
-const API_BASE_URL =
-  // process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://portfolio-risk-analytics-platform.onrender.com/api/v1";
+/**
+ * Convention: NEXT_PUBLIC_API_BASE_URL is the API ORIGIN only (no /api/v1).
+ * apiClient applies API_PREFIX exactly once, so service paths stay relative
+ * (e.g. "/portfolios"). This prevents silent double-prefix/404 mistakes.
+ */
+export const API_PREFIX = "/api/v1";
 
+function resolveApiOrigin(): string {
+  const raw = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://portfolio-risk-analytics-platform.onrender.com").trim();
+  const trimmed = raw.replace(/\/+$/, "");
+  const withSlash = `${API_PREFIX}/`;
+  if (trimmed === API_PREFIX || trimmed.endsWith(withSlash) || trimmed.endsWith(API_PREFIX)) {
+    const origin = trimmed.endsWith(withSlash)
+      ? trimmed.slice(0, -withSlash.length)
+      : trimmed.slice(0, -API_PREFIX.length);
+    const normalizedOrigin = origin || "http://localhost:8000";
+    const msg = `[apiClient] NEXT_PUBLIC_API_BASE_URL must be the API origin (no "${API_PREFIX}"). Got "${raw}". Use "${normalizedOrigin}" instead.`;
+    if (process.env.NODE_ENV !== "production") {
+      // Fail fast in dev/test to avoid silent 404s from double-prefixing.
+      throw new Error(msg);
+    }
+    console.error(msg);
+    return normalizedOrigin;
+  }
+  return trimmed;
+}
+
+const API_ORIGIN = resolveApiOrigin();
+const API_BASE_URL = `${API_ORIGIN}${API_PREFIX}`;
+
+/** Origin only (no /api/v1). Use for version-neutral routes like /api/market and /hubs/*. */
+export function getApiOrigin(): string {
+  return API_ORIGIN;
+}
 
 const DEFAULT_TIMEOUT = 30_000;
 const MAX_RETRY_ATTEMPTS = 2;

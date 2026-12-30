@@ -3,7 +3,7 @@
 // provider keys and no fabricated prices.
 
 import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
-import { apiClient, ApiClientError } from "./apiClient";
+import { apiClient, ApiClientError, getApiOrigin } from "./apiClient";
 import { authApi } from "./authApi";
 
 export const MARKET_INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"] as const;
@@ -78,15 +78,17 @@ export interface MarketApiClient {
   searchSymbols(query: string): Promise<MarketSymbolResult[]>;
 }
 
-/** API base is .../api/v1 for existing controllers; market endpoints are version-neutral /api/market. */
+/** Returns API origin (no /api/v1). Market endpoints are version-neutral /api/market. */
 export function marketOrigin(): string {
-  const raw = process.env.NEXT_PUBLIC_MARKET_API_URL ?? apiClient.getBaseURL() ?? "";
-  try {
-    const url = new URL(raw, typeof window !== "undefined" ? window.location.origin : "http://localhost:8000");
-    return url.origin;
-  } catch {
-    return typeof window !== "undefined" ? window.location.origin : "http://localhost:8000";
+  const explicit = process.env.NEXT_PUBLIC_MARKET_API_URL;
+  if (explicit) {
+    try {
+      return new URL(explicit).origin;
+    } catch {
+      // fall through to configured API origin
+    }
   }
+  return getApiOrigin();
 }
 
 function toCanonicalCandle(item: any): MarketCandle | null {
