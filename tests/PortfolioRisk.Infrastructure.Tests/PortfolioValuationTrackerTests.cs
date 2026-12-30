@@ -286,6 +286,53 @@ public sealed class PortfolioValuationTrackerTests
     }
 
     [Fact]
+    public async Task Timer_driven_risk_recalc_and_stale_republish_work_without_http_context()
+    {
+        var repo = Substitute.For<IPortfolioRepository>();
+        var publisher = Substitute.For<IPortfolioValuationPublisher>();
+        var recalculator = Substitute.For<IPortfolioRiskRecalculator>();
+        var scopeFactory = Substitute.For<IServiceScopeFactory>();
+        var scope = Substitute.For<IServiceScope>();
+        var sp = Substitute.For<IServiceProvider>();
+        var tenantContext = Substitute.For<PortfolioRisk.Application.Abstractions.ITenantContext>();
+        tenantContext.BeginSystemContext(Arg.Any<string>(), Arg.Any<Guid?>()).Returns(Substitute.For<IDisposable>());
+        scopeFactory.CreateScope().Returns(scope);
+        scope.ServiceProvider.Returns(sp);
+        sp.GetService(typeof(IPortfolioRepository)).Returns(repo);
+        sp.GetService(typeof(PortfolioRisk.Application.Abstractions.ITenantContext)).Returns(tenantContext);
+        sp.GetService(typeof(IPortfolioRiskRecalculator)).Returns(recalculator);
+        sp.GetService(typeof(IPortfolioValuationPublisher)).Returns(publisher);
+
+        var options = Options.Create(new PortfolioValuationOptions { DebounceMilliseconds = 60, Enabled = true, RiskRecalcIntervalSeconds = 60, LiveStaleAfterSeconds = 60 });
+        var tracker = new PortfolioValuationTracker(scopeFactory, publisher, options, NullLogger<PortfolioValuationTracker>.Instance);
+        var portfolio = MakePortfolio(OrgA, "BTC-USD", 0.5m, 40000m);
+
+        // stale republish path (no DB, no HTTP context)
+        var oldTick = DateTimeOffset.UtcNow.AddSeconds(-120);
+        tracker.Upsert(new LivePriceSnapshot("BTC-USD", 50000m, oldTick, "binance", Delayed: false, QuoteAsset: "USDT"));
+        var live = tracker.Compute(portfolio, oldTick.AddSeconds(5));
+        var valuationsField = typeof(PortfolioValuationTracker).GetField("_valuations", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var dict = (System.Collections.Concurrent.ConcurrentDictionary<Guid, PortfolioValuationSnapshot>)valuationsField!.GetValue(tracker)!;
+        dict[portfolio.Id] = live;
+        // mark dirty + org mapping without scheduling debounce (no HTTP context / no background noise)
+        var dirtyField = typeof(PortfolioValuationTracker).GetField("_dirty", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ((System.Collections.Concurrent.ConcurrentDictionary<Guid, byte>)dirtyField!.GetValue(tracker)!)[portfolio.Id] = 0;
+        var orgField = typeof(PortfolioValuationTracker).GetField("_portfolioOrganizations", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ((System.Collections.Concurrent.ConcurrentDictionary<Guid, Guid>)orgField!.GetValue(tracker)!)[portfolio.Id] = OrgA;
+        await tracker.RepublishStaleValuationsAsync();
+        await publisher.Received().PublishValuationAsync(Arg.Is<PortfolioValuationSnapshot>(v => v.PortfolioId == portfolio.Id && v.Freshness == "stale"), Arg.Any<CancellationToken>());
+
+        // timer-driven risk recalc path (background scope, no HTTP context)
+        var riskSnap = new PortfolioRiskFreshnessSnapshot(portfolio.Id, DateTimeOffset.UtcNow, false, "market_data_service", "computed");
+        recalculator.RecalculateAsync(portfolio.Id, OrgA, Arg.Any<CancellationToken>()).Returns(riskSnap);
+        var svc = new PortfolioRiskRecalculationService(scopeFactory, tracker, options, NullLogger<PortfolioRiskRecalculationService>.Instance);
+        await svc.RunOnceAsync(CancellationToken.None);
+
+        await recalculator.Received(1).RecalculateAsync(portfolio.Id, OrgA, Arg.Any<CancellationToken>());
+        await publisher.Received().PublishRiskFreshnessAsync(portfolio.Id, Arg.Is<PortfolioRiskFreshnessSnapshot>(r => !r.IsStale), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void MarketEventSink_extracts_quote_asset_from_binance_candle_payload()
     {
         var json = System.Text.Json.JsonDocument.Parse("""

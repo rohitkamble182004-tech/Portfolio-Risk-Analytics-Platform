@@ -101,6 +101,82 @@ public sealed class PortfolioValuationHubContractTests
     }
 
     [Fact]
+    public async Task Two_tenants_receive_only_their_own_portfolio_valuation()
+    {
+        var userA = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
+        var userB = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000001");
+        var orgA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var orgB = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+
+        var portfolioA = Portfolio.Create(orgA, "A", null, "USD", null, DateTimeOffset.UtcNow);
+        var portfolioB = Portfolio.Create(orgB, "B", null, "USD", null, DateTimeOffset.UtcNow);
+        var idA = Guid.NewGuid();
+        var idB = Guid.NewGuid();
+        typeof(Portfolio).GetProperty("Id")!.SetValue(portfolioA, idA);
+        typeof(Portfolio).GetProperty("Id")!.SetValue(portfolioB, idB);
+        portfolioA.Holdings.Add(Holding.Create(idA, orgA, "BTC-USD", 0.5m, 40000m)); // A: 0.5
+        portfolioB.Holdings.Add(Holding.Create(idB, orgB, "BTC-USD", 2.0m, 30000m)); // B: 2.0 (different)
+
+        var repo = Substitute.For<IPortfolioRepository>();
+        repo.FindAsync(idA, orgA, Arg.Any<CancellationToken>()).Returns(portfolioA);
+        repo.FindAsync(idA, Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(call => (Guid)call[1] == orgA ? portfolioA : null);
+        repo.FindAsync(idB, orgB, Arg.Any<CancellationToken>()).Returns(portfolioB);
+        repo.FindAsync(idB, Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(call => (Guid)call[1] == orgB ? portfolioB : null);
+        repo.ListByHoldingTickerAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new List<Portfolio> { portfolioA, portfolioB });
+
+        using var factory = CreateFactory(repo);
+        var tokens = factory.Services.GetRequiredService<ITokenService>();
+        var tokenA = tokens.CreateAccessToken(new AccessTokenRequest(userA, orgA, "a@example.com", "stamp", [RoleNames.OrganizationOwner], PermissionConstants.All, Guid.NewGuid(), DateTimeOffset.UtcNow)).Value;
+        var tokenB = tokens.CreateAccessToken(new AccessTokenRequest(userB, orgB, "b@example.com", "stamp", [RoleNames.OrganizationOwner], PermissionConstants.All, Guid.NewGuid(), DateTimeOffset.UtcNow)).Value;
+        var tracker = factory.Services.GetRequiredService<PortfolioValuationTracker>();
+
+        var receivedA = new List<JsonElement>();
+        var receivedB = new List<JsonElement>();
+        var tcsA = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcsB = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var connA = new HubConnectionBuilder()
+            .WithUrl(new Uri(factory.Server.BaseAddress, "/hubs/portfolio"), o => { o.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler(); o.AccessTokenProvider = () => Task.FromResult<string?>(tokenA); })
+            .Build();
+        await using var connB = new HubConnectionBuilder()
+            .WithUrl(new Uri(factory.Server.BaseAddress, "/hubs/portfolio"), o => { o.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler(); o.AccessTokenProvider = () => Task.FromResult<string?>(tokenB); })
+            .Build();
+
+        connA.On<JsonElement>("portfolioValue", p => { lock (receivedA) { receivedA.Add(p.Clone()); } tcsA.TrySetResult(true); });
+        connB.On<JsonElement>("portfolioValue", p => { lock (receivedB) { receivedB.Add(p.Clone()); } tcsB.TrySetResult(true); });
+
+        await connA.StartAsync();
+        await connB.StartAsync();
+        await connA.InvokeAsync<object>("SubscribePortfolio", idA);
+        await connB.InvokeAsync<object>("SubscribePortfolio", idB);
+
+        await tracker.OnMarketPriceAsync("BTC-USD", 50000m, DateTimeOffset.UtcNow, "binance", delayed: false, quoteAsset: "USDT");
+        await Task.WhenAll(tcsA.Task.WaitAsync(TimeSpan.FromSeconds(5)), tcsB.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        // allow any stray messages
+        await Task.Delay(300);
+
+        lock (receivedA)
+        {
+            receivedA.Should().NotBeEmpty();
+            receivedA.Should().OnlyContain(p => p.GetProperty("portfolioId").GetGuid() == idA);
+            var last = receivedA.Last();
+            last.GetProperty("marketValue").GetDecimal().Should().Be(25000m); // 0.5 * 50000
+            last.GetProperty("holdings").GetArrayLength().Should().Be(1);
+            last.GetProperty("holdings")[0].GetProperty("quantity").GetDecimal().Should().Be(0.5m);
+        }
+        lock (receivedB)
+        {
+            receivedB.Should().NotBeEmpty();
+            receivedB.Should().OnlyContain(p => p.GetProperty("portfolioId").GetGuid() == idB);
+            var last = receivedB.Last();
+            last.GetProperty("marketValue").GetDecimal().Should().Be(100000m); // 2.0 * 50000
+            last.GetProperty("holdings").GetArrayLength().Should().Be(1);
+            last.GetProperty("holdings")[0].GetProperty("quantity").GetDecimal().Should().Be(2.0m);
+        }
+    }
+
+    [Fact]
     public async Task Other_tenant_portfolio_subscribe_is_rejected()
     {
         var portfolioId = Guid.NewGuid();

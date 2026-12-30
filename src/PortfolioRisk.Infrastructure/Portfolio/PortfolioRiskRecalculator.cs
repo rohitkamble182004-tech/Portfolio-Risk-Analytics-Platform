@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using PortfolioRisk.Application.Abstractions;
 using PortfolioRisk.Application.MarketData.Candles;
 using PortfolioRisk.Application.PortfolioValuation;
 using PortfolioRisk.Application.PortfolioManagement;
@@ -16,6 +17,7 @@ public sealed class PortfolioRiskRecalculator(
     IPortfolioRepository repository,
     RiskEngineGrpcClient grpc,
     ICandleProviderRouter candles,
+    ITenantContext tenantContext,
     ILogger<PortfolioRiskRecalculator> logger) : IPortfolioRiskRecalculator
 {
     public async Task<PortfolioRiskFreshnessSnapshot?> RecalculateAsync(Guid portfolioId, CancellationToken cancellationToken = default)
@@ -26,7 +28,11 @@ public sealed class PortfolioRiskRecalculator(
 
     public async Task<PortfolioRiskFreshnessSnapshot?> RecalculateAsync(Guid portfolioId, Guid organizationId, CancellationToken cancellationToken = default)
     {
-        var portfolio = await repository.FindAsync(portfolioId, organizationId, cancellationToken).ConfigureAwait(false);
+        PortfolioRisk.Domain.Portfolio? portfolio;
+        using (tenantContext.BeginSystemContext("risk recalc: load portfolio"))
+        {
+            portfolio = await repository.FindAsync(portfolioId, organizationId, cancellationToken).ConfigureAwait(false);
+        }
         if (portfolio is null || portfolio.Holdings.Count == 0) return null;
 
         var request = BuildRequest(portfolio);
