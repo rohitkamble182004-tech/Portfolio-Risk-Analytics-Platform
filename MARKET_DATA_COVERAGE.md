@@ -33,10 +33,76 @@ never `Ok` with a flat/degraded series. Live proof (2026-12-30): `provider=finnh
 `503 premium_required` with 0 candles; a duplicate-heavy intraday TwelveData response was rejected
 with `422 insufficient_data` (0 candles), while clean daily/intraday series returned `200 ok`.
 
-**Phase 2 streaming caveat:** no live streaming in Phase 1 (`streaming=false`). Finnhub's
-WebSocket feed has a **one-connection limit per API key** (and free tier restricts realtime
-quotes), so Phase 2 must use a single shared connection/broker fan-out rather than per-user
-or per-request sockets; licensing/plan review is required before any realtime redistribution.
+## Phase 2: single-connection upstream ingest + Redis pub/sub fan-out (`feature/live-market-phase2`)
+
+No candle aggregation yet. No frontend changes. Finnhub free-tier WS is treated as
+**delayed** (`delayed_flag=true` on every tick) and is never labeled live.
+
+**Upstream connection manager** (`services/market-data-service/app/streaming/`):
+- One persistent WebSocket connection **per provider** (Finnhub: single
+  `wss://ws.finnhub.io?token=...`). No per-user/per-request sockets.
+- Ref-counted subscribe/unsubscribe: subscribe on first watcher, unsubscribe on last.
+- Reconnect with exponential backoff + jitter; on reconnect re-subscribes all
+  currently-watched symbols.
+- Gap honesty: disconnect/reconnect windows are logged (`gap_logged=true`,
+  `fabricated_ticks=false`); **no synthetic ticks are backfilled** for gaps.
+- Provider health state: `connected | reconnecting | down` + `lastTickTs` /
+  reconnect/error metadata, surfaced via `GET /stream/status` and `/health`.
+
+**Normalized tick contract** (every tick carries source + delayed flag):
+```json
+{
+  "symbol": "AAPL",
+  "provider": "finnhub",
+  "price": 343.63,
+  "volume": 10.0,
+  "ts_utc_ms": 1700000000000,
+  "source": "finnhub",
+  "delayed_flag": true
+}
+```
+
+**Redis pub/sub channel contract** (Redis pub/sub chosen; no replay/Streams in Phase 2):
+- Per-symbol: `market:tick:{SYMBOL}` (e.g. `market:tick:AAPL`)
+- Fan-out:    `market:tick:all` (every normalized tick)
+
+**One-connection fan-out (diagram):**
+```text
+ [watcher A] --sub AAPL--                          +--> SubscriptionRegistry (refcount AAPL=2)
+ [watcher B] --sub AAPL--/              |
+                                        | first watcher => 1 upstream subscribe
+                                        v
+                         FinnhubStreamManager (ONE ws / provider)
+                         wss://ws.finnhub.io?token=***
+                                        |
+                                        | normalized Tick (source+delayed_flag)
+                                        v
+                               Redis pub/sub publisher
+                                 /                                 market:tick:AAPL                   market:tick:all
+                 (per-symbol)                       (fan-out)
+
+Last watcher unsubscribes => 1 upstream unsubscribe; connection may idle-close.
+Disconnect => gap logged, no fabricated ticks; reconnect => resubscribe active symbols.
+```
+
+**Internal subscription control (called by API on behalf of users):**
+- `POST /subscriptions` body `{"symbols":["AAPL"],"provider":"finnhub"}` (deduped, refcounted)
+- `DELETE /subscriptions` body `{"symbols":["AAPL"],"provider":"finnhub"}`
+- `GET /stream/status` (health + active subscription refcounts + channel contract)
+
+**Redis wiring:** `docker-compose.phase2.yml` provides `redis:7` with `redis-cli ping`
+health check; service uses `REDIS_URL` (e.g. `redis://redis:6379/0`). If unset, the
+service runs with a null publisher (no fake ticks published). Smoke subscriber:
+`services/market-data-service/scripts/redis_tick_smoke.py`.
+
+**Proven by tests (mocked socket recorder, no real network/Redis):** two watchers same
+symbol => exactly one upstream subscribe; last watcher => upstream unsubscribe + idle
+close; reconnect restores active subscriptions; gap is logged and no synthetic ticks are
+published; ticks publish to `market:tick:{SYMBOL}` and `market:tick:all` with
+`source` + `delayed_flag=true`.
+
+**Phase 3+ caveat (still applies):** Finnhub one-connection limit per API key; before any
+realtime redistribution confirm plan/licensing (free tier is delayed/restricted).
 
 ## Current status (launch)
 

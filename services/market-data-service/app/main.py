@@ -1,32 +1,65 @@
-"""Phase 1 HTTP API for market-data provider abstraction and historical OHLCV.
+"""Phase 1/2 HTTP API for market-data provider abstraction and streaming ingest.
 
-Internal-only service (no live streaming, no EOD risk math changes).
-API keys are read from environment variables only and never echoed in responses.
+Phase 1: historical OHLCV (no live streaming).
+Phase 2: single-connection upstream ingest + Redis pub/sub fan-out (no candle
+aggregation, no frontend changes). API keys are read from environment variables
+only and never echoed in responses.
 """
-
 from __future__ import annotations
+
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 
 from .models import ProviderError, UpstreamUnavailable
 from .registry import ProviderRegistry
+from .streaming.service import StreamingService
 
-app = FastAPI(title="PortfolioRisk Market Data Service (Phase 1)", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Ensure state exists even if tests swapped it before startup.
+    if not hasattr(app.state, "registry"):
+        app.state.registry = ProviderRegistry.from_env()
+    if not hasattr(app.state, "streaming"):
+        app.state.streaming = StreamingService()
+    yield
+    streaming = getattr(app.state, "streaming", None)
+    if streaming is not None:
+        await streaming.close()
+
+
+app = FastAPI(title="PortfolioRisk Market Data Service", version="0.2.0", lifespan=lifespan)
+# Eager defaults so tests can swap app.state.registry without entering lifespan.
 app.state.registry = ProviderRegistry.from_env()
+app.state.streaming = StreamingService()
 
 
 def registry(request: Request) -> ProviderRegistry:
     return request.app.state.registry
 
 
+def streaming(request: Request) -> StreamingService:
+    return request.app.state.streaming
+
+
 @app.get("/health")
-def health() -> dict[str, object]:
-    return {"status": "ok", "service": "market-data-service", "phase": 1, "streaming": False}
+def health(request: Request) -> dict[str, object]:
+    return {
+        "status": "ok",
+        "service": "market-data-service",
+        "phase": 2,
+        "streaming": request.app.state.streaming.status(),
+    }
 
 
 @app.get("/providers")
 def providers(request: Request) -> dict[str, object]:
-    return {"providers": registry(request).describe(), "streaming": False}
+    return {
+        "providers": registry(request).describe(),
+        "streaming": False,  # quotes/history are delayed/EOD; WS ingest is separate
+        "stream": streaming(request).status(),
+    }
 
 
 @app.get("/symbols")
@@ -71,3 +104,38 @@ def history(
         )
     except UpstreamUnavailable as exc:
         raise HTTPException(status_code=400, detail=exc.reason) from exc
+
+
+@app.get("/stream/status")
+def stream_status(request: Request) -> dict[str, object]:
+    return streaming(request).status()
+
+
+@app.post("/subscriptions")
+async def subscribe(request: Request, body: dict[str, object]) -> dict[str, object]:
+    symbols = _symbols_from_body(body)
+    provider = str(body.get("provider") or "finnhub")
+    if not symbols:
+        raise HTTPException(status_code=400, detail="symbols_required")
+    return await streaming(request).subscribe(symbols, provider=provider)
+
+
+@app.delete("/subscriptions")
+async def unsubscribe(request: Request, body: dict[str, object]) -> dict[str, object]:
+    symbols = _symbols_from_body(body)
+    provider = str(body.get("provider") or "finnhub")
+    if not symbols:
+        raise HTTPException(status_code=400, detail="symbols_required")
+    return await streaming(request).unsubscribe(symbols, provider=provider)
+
+
+def _symbols_from_body(body: dict[str, object]) -> list[str]:
+    raw = body.get("symbols")
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for item in raw:
+        if isinstance(item, str) and item.strip():
+            out.append(item.strip().upper())
+    # dedupe preserving order
+    return list(dict.fromkeys(out))

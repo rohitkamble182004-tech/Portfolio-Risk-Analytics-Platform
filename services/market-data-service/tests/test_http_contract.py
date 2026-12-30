@@ -27,7 +27,12 @@ def client():
 def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "market-data-service", "phase": 1, "streaming": False}
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "market-data-service"
+    assert body["phase"] == 2
+    assert body["streaming"]["streaming"] is True
+    assert body["streaming"]["channels"]["fanout"] == "market:tick:all"
 
 
 def test_providers_lists_intervals_and_health(client):
