@@ -128,7 +128,7 @@ Stack (local): Postgres `127.0.0.1:15432` (docker, fresh db), Redis `127.0.0.1:6
 - `python-risk-engine pytest -q`: `86 passed, 1 warning in 17.10s`
 - Frontend: `Test Suites: 11 skipped, 15 passed, 15 of 26 total` / `Tests: 119 skipped, 56 passed, 175 total, 0 failed`; `npx tsc --noEmit` clean.
 
-### Golden live path (API/hub plumbing evidence)
+### Golden live path (API/hub plumbing evidence) — executed vs simulated (explicit)
 
 | Step | Result | Evidence (redacted) |
 |---|---|---|
@@ -136,8 +136,8 @@ Stack (local): Postgres `127.0.0.1:15432` (docker, fresh db), Redis `127.0.0.1:6
 | Create portfolio + add AAPL/MSFT holdings | PASS | `POST /api/v1/portfolios` => 201; `POST /{id}/holdings` AAPL => 200, MSFT => 200. |
 | History `GET /api/market/history/AAPL?interval=1d&range=1y` | PASS (honest degraded) | 422 `status=insufficient_data`, `candles=0`, `delayed=true` (no provider key / no bars) — no fabricated series. |
 | Terminal hub subscribe | PASS | SignalR `/hubs/market` authenticated connect; `Subscribe("AAPL","1m")` => `{group:"AAPL:1m", symbol:"AAPL", interval:"1m", subscribed:true, delayed:true}`. No fabricated events received (EVENT_COUNT 0). |
-| Candle update/close plumbing (simulated upstream Redis publish) | PASS (relay plumbing) | Published `market:candle:live:AAPL:1m` (candle_update, delayedFlag=true) and `market:candle:AAPL:1m` (candle_close, delayedFlag=true) to Redis; Redis reported 1 subscriber (relay). Hub subscribe/relay connected (`MarketHub Redis relay connected...`). |
-| Upstream refcount (N watchers = 1 upstream subscription) | PASS | Two `POST /subscriptions` for AAPL => market-data `/stream/status` shows `subscriptions.AAPL.finnhub=2`, `activeSubscriptions=1`, provider state `down` with `lastError=missing_api_key` (honest; no real Finnhub key). |
+| Candle update/close hub delivery | **SIMULATED UPSTREAM** (plumbing PASS) | **Simulated (not real Finnhub WS):** Redis PUBLISH of `market:candle:live:AAPL:1m` (candle_update, delayedFlag=true) and `market:candle:AAPL:1m` (candle_close, delayedFlag=true) into Redis; Redis reported 1 subscriber (relay). Hub subscribe/relay connected (`MarketHub Redis relay connected...`). |
+| Upstream refcount (N watchers = 1 upstream subscription) | EXECUTED PASS (provider down, no real key) | Real POSTs to local market-data service; real `/stream/status`. Two `POST /subscriptions` for AAPL => `subscriptions.AAPL.finnhub=2`, `activeSubscriptions=1`, provider state `down` with `lastError=missing_api_key` (honest; no real Finnhub key). |
 | Portfolio valuation snapshot | PASS (honest no-price) | `GET /api/v1/portfolios/{id}/valuation` => 200, `marketValue=0, costBasis=2000, unrealizedPnl=-2000, delayed=false, priceSource=null, risk.freshnessLabel=risk_not_computed` (no live price available; no fabricated price). |
 | Risk recalculate (explicit) | PASS (honest unavailable) | `POST /api/v1/portfolios/{id}/risk/recalculate` => 503 `Risk recalculation unavailable` (no stored price series to enrich) — no fabricated risk. |
 | Tenant isolation | PASS | Second user `GET /api/v1/portfolios/{id}` => 404; `GET /api/v1/portfolios/{id}/valuation` => 404. |
@@ -145,6 +145,51 @@ Stack (local): Postgres `127.0.0.1:15432` (docker, fresh db), Redis `127.0.0.1:6
 
 ### Caveats / not executed live
 
-- No real Finnhub/TwelveData/Groq keys in this shell: real provider candle stream and 12/12 wiring script were not fully executable here. Market-data history returned honest `insufficient_data`; Finnhub stream state `down/missing_api_key`.
+- No real Finnhub/TwelveData/Groq keys in this shell: **real Finnhub WS candle stream not observed**. The candle update/close row above was a **simulated Redis publish** (plumbing proof only), not live provider delivery. Market-data history returned honest `insufficient_data`; Finnhub stream state `down/missing_api_key`.
 - UI was served (`localhost:3000` ready) and frontend build/tests/tsc passed; browser-driven screenshot capture was not automated in this headless pass.
-- Wiring 12/12 and v1.0.0-live-market tag: not claimed here (requires real provider keys + verify-wiring run with PASS/0 UNVERIFIED/0 FAIL).
+- Wiring 12/12 and v1.0.0-live-market tag: **NOT claimed** (requires real env-only keys + `scripts/verify-wiring.ps1` => 12 PASS / 0 UNVERIFIED / 0 FAIL).
+
+## Phase 6: Binance live smoke (2026-12-30, local, no API key)
+
+Branch `feature/live-market-phase6` (off `feature/live-market-phase5`). Market-data service restarted from current code with `REDIS_URL=redis://127.0.0.1:6379/0` on `127.0.0.1:8001`. No Binance API key required (public market data).
+
+### Executed (real)
+
+| Step | Result | Evidence (real) |
+|---|---|---|
+| POST /subscriptions {"symbols":["BTC-USD"],"provider":"binance"} (watcher 1) | EXECUTED PASS | `{"provider":"binance","subscribed":["BTC-USD"],"active":["BTC-USD"],"routed":{"binance":["BTC-USD"]}}` |
+| POST /subscriptions {"symbols":["BTC-USD"],"provider":"binance"} (watcher 2) | EXECUTED PASS (deduped) | `{"provider":"binance","subscribed":[],"active":["BTC-USD"],"routed":{"binance":["BTC-USD"]}}` (no new upstream sub) |
+| GET /stream/status | EXECUTED PASS | binance provider: `state=connected`, `activeSubscriptions=1`, `lastConnectTs=2026-12-30T10:53:07Z`, `delayed=false`, `source=binance`, `researchOnly=false`, `assetClasses=["crypto"]`; subscriptions: `{"BTC-USD":{"binance":2}}` (refcount 2, one upstream connection). |
+| Real ticks observed (Redis `market:tick:all`) | EXECUTED PASS | `{"symbol":"BTCUSDT","provider":"binance","price":48815.77,"volume":0.00011,"ts_utc_ms":1798628167414,"source":"binance","delayed_flag":false,"trade_id":"7092814563"}` (and subsequent trades). |
+| Real 1m candle_update observed (Redis `market:candle:live:BTCUSDT:1m`) | EXECUTED PASS | `{"type":"candle_update","channel":"market:candle:live:BTCUSDT:1m","candle":{"symbol":"BTCUSDT","interval":"1m","t":"2026-12-30T10:56:00Z","bucketStartMs":1798628160000,"o":48812.68,"h":48819.54,"l":48808.76,"c":48819.54,"v":3.147259999999979,"tradeCount":751,"source":"binance","delayedFlag":false,"isClosed":false}}` |
+| Real 1m candle_close observed (Redis `market:candle:BTCUSDT:1m`) | EXECUTED PASS | `{"type":"candle_close","channel":"market:candle:BTCUSDT:1m","candle":{"symbol":"BTCUSDT","interval":"1m","t":"2026-12-30T10:56:00Z","bucketStartMs":1798628160000,"o":48812.68,"h":48825.52,"l":48808.76,"c":48816.83,"v":17.256849999999705,"tradeCount":1747,"source":"binance","delayedFlag":false,"isClosed":true}}` |
+
+### Kline reconciliation check (executed, real Binance REST)
+
+Binance `GET /api/v3/klines?symbol=BTCUSDT&interval=1m&startTime=1798628160000&endTime=1798628220000&limit=1` returned:
+`[1798628160000,"48812.68000000","48825.52000000","48808.76000000","48816.83000000","17.25685000",1798628219999,"842429.86693670",1747,...]`
+
+| Field | Our candle_close | Binance kline | Match |
+|---|---:|---:|---|
+| open | 48812.68 | 48812.68 | exact |
+| high | 48825.52 | 48825.52 | exact |
+| low | 48808.76 | 48808.76 | exact |
+| close | 48816.83 | 48816.83 | exact |
+| volume (base) | 17.256849999999705 | 17.25685 | float epsilon (match) |
+| tradeCount | 1747 | 1747 | exact |
+
+Note: volume is base-asset quantity (BTC) as summed from Binance trade `q`; matches kline base volume. Quote-volume differs by definition (not compared).
+
+### Symbol-mapping note (observed)
+
+Subscription was requested as `BTC-USD` (canonical refcount key) and routed to Binance stream `btcusdt@trade`. Emitted tick/candle symbol was `BTCUSDT` (from Binance payload). Mapping is functional for streaming/candles, but canonical-symbol consistency between requested symbol and emitted symbol should be normalized (known minor inconsistency; does not fabricate data).
+
+### Delayed-flag audit (code)
+
+`delayed_flag=false` is emitted only by `Tick.from_binance_trade(...)` default (`services/market-data-service/app/streaming/models.py`) and only when handling a Binance `trade` WS message (`app/streaming/binance_ws.py`). Finnhub defaults to `delayed_flag=True` (`from_finnhub_trade`, manager default). Yahoo research defaults to `delayed_flag=True` (`from_yahoo_trade`, manager passes True). Candle builder/rollup propagate flags; rollup conservatively ORs delayed flags. No other code path sets delayed_flag false.
+
+### Environment / limitations
+
+- Real Binance public WS + REST reachable in this environment: PASS.
+- If HTTP 451/418/429 or no connectivity occurs in another environment, this smoke must be recorded as BLOCKED (not PASS).
+- No Finnhub/TwelveData/Groq real-key wiring rerun in this pass; v1.0.0-live-market tag NOT created.
