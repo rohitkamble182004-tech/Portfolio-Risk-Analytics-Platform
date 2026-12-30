@@ -30,6 +30,8 @@ After fixes, remove names from `tests/PortfolioRisk.ArchitectureTests/Architectu
 ## Non-code launch gates (blocking)
 
 - **Finnhub:** candles premium/403 on free tier; WS one-connection-per-key; delayed/restricted on free plan. Paid plan + redistribution/licensing terms required before production/redistribution.
+- **Binance (Phase 6, crypto):** public market-data (no key) used for WS trades + klines reconciliation; real-time trades but **Binance market-data terms, attribution/redistribution rights, and regional availability (e.g. 451-restricted regions) must be confirmed before production/redistribution**. IP rate limits apply.
+- **Yahoo research stream (Phase 6):** research-only, disabled by default (`Data:Streaming:AllowResearchSources=true` to enable dev-only). Not for production/paid tiers or redistribution.
 - **TwelveData/yfinance:** TwelveData free tier is quota/terms-limited (review before paid redistribution). yfinance is unofficial/beta/EOD, no SLA — fallback only.
 - **AI (Groq/Gemini):** keys must be env-only; free-tier guard ON (`Ai:FreeTierGuard=true`); paid plans required for production capacity/SLA. No hardcoded secrets.
 - **Wiring 12/12:** `scripts/verify-wiring.ps1` must pass 12 PASS / 0 UNVERIFIED / 0 FAIL with real env-only keys before tagging.

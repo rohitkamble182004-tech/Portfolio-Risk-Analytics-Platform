@@ -312,3 +312,39 @@ Source: `/api/v1/risk/advanced` (M4 engine), `source=twelvedata`, `dataSource=cs
 | Monte Carlo (10k, seed=42) | 2.58% (`var_monte_carlo_95`) | 3.25% (`cvar_monte_carlo_95`) |
 
 Notes: values are engine outputs (not hand-calculated). Monte Carlo is deterministic under fixed seed. Historical math unchanged (live-verified baseline 2.11%).
+
+## Phase 6: Additional live-source adapters (2026, branch feature/live-market-phase6)
+
+Built on the EXISTING streaming + candle pipeline (no rewrite of Phases 1-5). A tick source -> normalized Tick -> existing candle builder -> Redis -> SignalR. New providers add only a stream adapter + symbol mapping (+ history adapter for reconciliation).
+
+### Asset-class routing (no silent substitution)
+
+| Asset class / symbol | Streaming provider | History / gap-reconcile | Notes |
+|---|---|---|---|
+| US equities (e.g. AAPL) | `finnhub` (WS, one connection per provider, ref-counted) | configured history order (twelvedata/yfinance path) | Finnhub free tier delayed; never labeled live. |
+| Crypto (e.g. BTCUSDT, BTC-USD) | `binance` (public WS, one connection per provider, ref-counted) | `binance` klines (public, no key) | Real-time trade stream; `delayed_flag=false`, `source=binance`. |
+| Research (any, flag-gated) | `yahoo-research` (yfinance AsyncWebSocket) | `yahoo-research` (existing) | **DISABLED by default**. Enabled only when `Data:Streaming:AllowResearchSources=true` / `DATA_STREAMING_ALLOW_RESEARCH_SOURCES=true`. Never for production/paid tiers. |
+
+Unsupported routing is rejected explicitly (HTTP 400 / ValueError) — never silently substituted.
+
+### Binance (crypto, public market data, NO API key)
+
+- WS: single persistent connection to `wss://stream.binance.com:9443/ws` (config `BINANCE_WS_URL`). Subscribe/unsubscribe via JSON `SUBSCRIBE`/`UNSUBSCRIBE` for `<pair>@trade` streams; ref-counted (N watchers => 1 upstream subscribe; last watcher unsubscribes).
+- Symbol mapping: `BTC-USD` <-> `BTCUSDT` (stream uses lowercase `btcusdt@trade`). **USDT is a stablecoin quote asset, NOT USD** (documented). Canonical symbol preserved on emitted ticks.
+- Tick normalization: `{symbol, provider="binance", price, volume(qty), ts_utc_ms(T), source="binance", delayed_flag=false, trade_id}`. Trade id used for dedupe.
+- Reconnect: exponential backoff + jitter; re-subscribes all active symbols; logs gap with `fabricated_ticks=false`; gap reconciliation via klines (no fabricated ticks/candles).
+- History/gap reconciliation: Binance klines adapter (`/api/v3/klines`, public, no key). Intervals: 1m,5m,15m,30m,1h,4h,1d,1w. Rate-limit (429/418) and region restriction (451) surfaced as explicit errors.
+- Health/status: exposed in `/stream/status` and `/providers` with connection state, supported asset classes, intervals, delayed/live truth.
+
+### Yahoo research stream (OPTIONAL, dev/research only)
+
+- `yfinance` `AsyncWebSocket`, `source="yahoo-research"`, `delayed_flag=true`.
+- Enabled only when research flag is on (`Data:Streaming:AllowResearchSources=true`); default off. Router refuses when off (`research_source_disabled`). Never selectable for production/paid tiers.
+- Cumulative `day_volume` converted to per-tick deltas, clamped `>= 0`, reset on UTC day rollover (tested).
+
+### Honesty / licensing notes (non-launch-blocking code, blocking for commercial use)
+
+- Every tick/candle carries source + delayed_flag; delayed never labeled live. No fabricated ticks/candles/prices.
+- Binance: public market-data endpoints, no key. **Licensing/terms/regional availability remain a launch gate** — confirm Binance market-data terms and regional access before any production/redistribution use. IP rate limits apply.
+- Yahoo/yfinance: unofficial/research-only; not for paid redistribution/production.
+- Finnhub single-connection invariant preserved.
