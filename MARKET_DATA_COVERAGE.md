@@ -161,6 +161,66 @@ reconnect -> resubscribe active symbols -> reconcile recent window per active sy
 **Phase 4+ caveat (still applies):** Finnhub one-connection limit per API key; before any
 realtime redistribution confirm plan/licensing (free tier is delayed/restricted).
 
+## Phase 4: SignalR hub relay + live market terminal (`feature/live-market-phase4`)
+
+No risk/EOD changes; no market-data computation in the browser. The frontend renders
+Phase 1 history and relays Phase 2/3 Redis events; it never fabricates candles.
+
+**Hub contract** — `MarketHub : Hub` at `/hubs/market`, `[Authorize]` (existing JWT
+`risklens_token` via `Authorization: Bearer`), tenant-scoped via `ICurrentUser`
+(`organization_id` claim), connection limit per user (`MarketHub:MaxConnectionsPerUser`,
+default 4; excess connections rejected with `connection_limit_exceeded`).
+
+Client -> server methods:
+- `Subscribe(symbol, interval)` -> joins SignalR group `"{SYMBOL}:{INTERVAL}"`, calls
+  Python `POST /subscriptions` (`{"symbols":[SYMBOL],"provider":"finnhub"}`) on behalf
+  of the user with `X-Organization-Id` (never forwards bearer/provider keys). Returns
+  `{ group, symbol, interval, subscribed, delayed: true }`.
+- `Unsubscribe(symbol, interval)` -> leaves group, calls Python `DELETE /subscriptions`.
+  Disconnect releases all active symbols for that connection. N browsers watching AAPL
+  => Python refcount N => **1 upstream subscription** (Phase 2).
+
+Server -> client relay (via `MarketRedisRelay` -> `IMarketEventSink` -> `IHubContext<MarketHub>`):
+| Redis channel | SignalR method | Target group | Payload |
+|---|---|---|---|
+| `market:candle:live:{SYMBOL}:{INTERVAL}` | `candleUpdate` | `{SYMBOL}:{INTERVAL}` | Phase 3 `candle_update` JSON verbatim |
+| `market:candle:{SYMBOL}:{INTERVAL}` | `candleClose` | `{SYMBOL}:{INTERVAL}` | Phase 3 `candle_close` JSON verbatim |
+| `market:tick:{SYMBOL}` | `tick` | `{SYMBOL}:tick` | Phase 2 normalized tick JSON verbatim |
+
+Event payload (forwarded verbatim; `source` + `delayedFlag` are never relabeled):
+```json
+{
+  "type": "candle_close",
+  "channel": "market:candle:AAPL:1m",
+  "candle": {
+    "symbol": "AAPL", "interval": "1m", "t": "2026-12-30T14:01:00Z",
+    "o": 100, "h": 101, "l": 99, "c": 100.5, "v": 120,
+    "source": "finnhub", "delayedFlag": true, "isClosed": true
+  }
+}
+```
+Tick payload uses Phase 2 snake_case fields (`source`, `delayed_flag`); both spellings
+are preserved verbatim by the relay and interpreted honestly by the terminal.
+
+**Relay honesty:** `MarketRedisRelay` reads `MarketHub:RedisUrl` or `REDIS_URL`. If unset
+or unreachable, it logs a warning and emits **no events** (no synthetic candles/quotes).
+On `POST /subscriptions` failure the hub sends `"streamStatus"` with `status="down"`,
+`reason="upstream_subscription_failed"`, `delayed=true`.
+
+**Frontend terminal** (`pages/markets.tsx`, `components/charts/`):
+- `CandleChart.tsx` + `lightweightChartRenderer.ts`: lightweight-charts candlestick +
+  volume histogram, crosshair/zoom, timeframe selector (`1m,5m,15m,30m,1h,4h,1d,1w`).
+  On mount loads `GET /api/market/history/{symbol}?interval=&range=` (Phase 1 quality
+  gate) then subscribes via SignalR for `candleUpdate` / `candleClose`.
+- Visible badge: `Connecting / Delayed / Reconnecting / Down / Live`, derived from hub
+  connection state + `delayedFlag` (delayed feeds never show "Live").
+- Gap / insufficient history renders `"insufficient data for this window"`; no
+  fabricated line or carried-forward close is ever drawn.
+- `WatchlistPanel.tsx`: symbol search (`GET /api/market/symbols?q=`), per-user
+  persisted watchlist (`localStorage` keyed by user id), latest quote + % change
+  (`GET /api/market/quote/{symbol}`), realtime `tick` updates, and a market
+  open/closed status line derived from the America/New_York exchange clock (not fabricated).
+
 ## Current status (launch)
 
 | Data | Provider | Status | Notes |

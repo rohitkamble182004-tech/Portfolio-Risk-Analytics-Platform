@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using PortfolioRisk.Api.Clients;
+using PortfolioRisk.Api.Hubs;
 
 namespace PortfolioRisk.Api.Extensions;
 
@@ -25,6 +26,19 @@ public static class LiveMarketDataServiceExtensions
             var baseUrl = sp.GetRequiredService<IOptions<MarketDataServiceOptions>>().Value.BaseUrl.TrimEnd('/') + "/";
             client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
         });
+
+        // Phase 4: SignalR hub + Redis relay.
+        services.Configure<MarketHubOptions>(configuration.GetSection(MarketHubOptions.SectionName));
+        services.AddSignalR();
+        services.AddSingleton(sp =>
+            new MarketHubConnectionLimiter(sp.GetRequiredService<IOptions<MarketHubOptions>>().Value.MaxConnectionsPerUser));
+        services.AddSingleton<IMarketEventSink, MarketHubEventSink>();
+        services.AddHttpClient<ILiveMarketSubscriptionClient, LiveMarketSubscriptionClient>((sp, client) =>
+        {
+            var baseUrl = sp.GetRequiredService<IOptions<MarketDataServiceOptions>>().Value.BaseUrl.TrimEnd('/') + "/";
+            client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+        });
+        services.AddHostedService<MarketRedisRelay>();
         return services;
     }
 }

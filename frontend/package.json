@@ -13,7 +13,9 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
+    "@microsoft/signalr": "^8.0.7",
     "axios": "^1.7.2",
+    "lightweight-charts": "^4.2.3",
     "next": "^16.2.4",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
@@ -35,6 +37,7 @@
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",
     "ts-jest": "^29.2.0",
+    "ts-node": "^10.9.2",
     "typescript": "^5.5.0"
   }
 }

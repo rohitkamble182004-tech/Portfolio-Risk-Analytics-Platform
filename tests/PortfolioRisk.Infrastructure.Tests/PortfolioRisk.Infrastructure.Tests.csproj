@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/PortfolioRisk.Infrastructure/PortfolioRisk.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/PortfolioRisk.Api/PortfolioRisk.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

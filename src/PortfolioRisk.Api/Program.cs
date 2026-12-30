@@ -104,6 +104,7 @@ app.UsePortfolioRiskApiDocumentation();
 
 app.MapPortfolioRiskHealthChecks();
 app.MapControllers();
+app.MapHub<PortfolioRisk.Api.Hubs.MarketHub>("/hubs/market");
 
 app.Run();
 

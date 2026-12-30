@@ -7,11 +7,19 @@ import { usePortfolioList } from "../../hooks/usePortfolio";
 // one more than the 5-item mobile NavKey, so it gets its own key type.
 export type SidebarActiveKey =
   | "dashboard"
+  | "markets"
   | "portfolio"
   | "simulation"
   | "var"
   | "stress"
   | "settings";
+
+const MARKET_ICON = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <polyline points="3 17 9 11 13 15 21 7" />
+    <line x1="3" y1="21" x2="21" y2="21" />
+  </svg>
+);
 
 const STRESS_ICON = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -64,6 +72,10 @@ export function AppShell({
         <Link href="/" className={itemClass("dashboard")}>
           <span className="sidebar-item__icon">{ICONS.dashboard}</span>
           Dashboard
+        </Link>
+        <Link href="/markets" className={itemClass("markets")}>
+          <span className="sidebar-item__icon">{MARKET_ICON}</span>
+          Markets
         </Link>
         <Link href="/portfolio" className={itemClass("portfolio")}>
           <span className="sidebar-item__icon">{ICONS.portfolio}</span>
