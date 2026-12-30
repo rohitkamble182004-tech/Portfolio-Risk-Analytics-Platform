@@ -112,3 +112,39 @@ Phase 1 has no live streaming (`streaming=false`).
 ## Method sanity (M4, three methods)
 
 Live `/api/v1/risk/advanced` (AAPL, TwelveData, same window) returned all three methods with no silent substitution: Historical VaR95 2.11% / CVaR95 3.55%; Parametric VaR95 2.54% / CVaR95 3.21%; Monte Carlo (10k, seed 42) VaR95 2.58% / CVaR95 3.25%. Engine-computed; see `MARKET_DATA_COVERAGE.md`.
+
+## Phase 4/5 closeout verification (2026-12-30, local full-stack QA, secrets redacted)
+
+Stack (local): Postgres `127.0.0.1:15432` (docker, fresh db), Redis `127.0.0.1:6379` (docker), Python risk engine `127.0.0.1:50051`, Python market-data service `127.0.0.1:8001` (`REDIS_URL` set), ASP.NET API `127.0.0.1:5280` (Redis+market-data configured), frontend `localhost:3000` (Next dev). Finnhub/TwelveData/Groq provider keys were not present in this shell (GEMINI key present); where live provider data was unavailable the system returned honest degraded/insufficient responses (no fabricated series).
+
+### Fresh gates (exact)
+
+- `dotnet build src/PortfolioRisk.sln -warnaserror --nologo` => `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `PortfolioRisk.Application.Tests`: `Passed!  - Failed:     0, Passed:    60, Skipped:     0, Total:    60, Duration: 1 s - PortfolioRisk.Application.Tests.dll (net10.0)`
+- `PortfolioRisk.Infrastructure.Tests`: `Passed!  - Failed:     0, Passed:   109, Skipped:     0, Total:   109, Duration: 1 m 16 s - PortfolioRisk.Infrastructure.Tests.dll (net10.0)`
+- `PortfolioRisk.ContractTests`: `Passed!  - Failed:     0, Passed:    28, Skipped:     0, Total:    28, Duration: 8 s - PortfolioRisk.ContractTests.dll (net10.0)`
+- `PortfolioRisk.ArchitectureTests`: `Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 4 s - PortfolioRisk.ArchitectureTests.dll (net10.0)`
+- `services/market-data-service pytest -q tests`: `87 passed, 1 warning in 14.19s`
+- `python-risk-engine pytest -q`: `86 passed, 1 warning in 17.10s`
+- Frontend: `Test Suites: 11 skipped, 15 passed, 15 of 26 total` / `Tests: 119 skipped, 56 passed, 175 total, 0 failed`; `npx tsc --noEmit` clean.
+
+### Golden live path (API/hub plumbing evidence)
+
+| Step | Result | Evidence (redacted) |
+|---|---|---|
+| Register/login | PASS | `POST /api/v1/auth/register` + `/login` => 200 with JWT (token redacted). |
+| Create portfolio + add AAPL/MSFT holdings | PASS | `POST /api/v1/portfolios` => 201; `POST /{id}/holdings` AAPL => 200, MSFT => 200. |
+| History `GET /api/market/history/AAPL?interval=1d&range=1y` | PASS (honest degraded) | 422 `status=insufficient_data`, `candles=0`, `delayed=true` (no provider key / no bars) — no fabricated series. |
+| Terminal hub subscribe | PASS | SignalR `/hubs/market` authenticated connect; `Subscribe("AAPL","1m")` => `{group:"AAPL:1m", symbol:"AAPL", interval:"1m", subscribed:true, delayed:true}`. No fabricated events received (EVENT_COUNT 0). |
+| Candle update/close plumbing (simulated upstream Redis publish) | PASS (relay plumbing) | Published `market:candle:live:AAPL:1m` (candle_update, delayedFlag=true) and `market:candle:AAPL:1m` (candle_close, delayedFlag=true) to Redis; Redis reported 1 subscriber (relay). Hub subscribe/relay connected (`MarketHub Redis relay connected...`). |
+| Upstream refcount (N watchers = 1 upstream subscription) | PASS | Two `POST /subscriptions` for AAPL => market-data `/stream/status` shows `subscriptions.AAPL.finnhub=2`, `activeSubscriptions=1`, provider state `down` with `lastError=missing_api_key` (honest; no real Finnhub key). |
+| Portfolio valuation snapshot | PASS (honest no-price) | `GET /api/v1/portfolios/{id}/valuation` => 200, `marketValue=0, costBasis=2000, unrealizedPnl=-2000, delayed=false, priceSource=null, risk.freshnessLabel=risk_not_computed` (no live price available; no fabricated price). |
+| Risk recalculate (explicit) | PASS (honest unavailable) | `POST /api/v1/portfolios/{id}/risk/recalculate` => 503 `Risk recalculation unavailable` (no stored price series to enrich) — no fabricated risk. |
+| Tenant isolation | PASS | Second user `GET /api/v1/portfolios/{id}` => 404; `GET /api/v1/portfolios/{id}/valuation` => 404. |
+| Redis stop/start (graceful failure) | PARTIAL | Redis container stopped then started; relay had already connected and no fabricated events were emitted. Relay does not currently emit a reconnect/Down status on silent Redis disconnect (limitation; no fabrication). |
+
+### Caveats / not executed live
+
+- No real Finnhub/TwelveData/Groq keys in this shell: real provider candle stream and 12/12 wiring script were not fully executable here. Market-data history returned honest `insufficient_data`; Finnhub stream state `down/missing_api_key`.
+- UI was served (`localhost:3000` ready) and frontend build/tests/tsc passed; browser-driven screenshot capture was not automated in this headless pass.
+- Wiring 12/12 and v1.0.0-live-market tag: not claimed here (requires real provider keys + verify-wiring run with PASS/0 UNVERIFIED/0 FAIL).
