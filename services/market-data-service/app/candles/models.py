@@ -48,13 +48,15 @@ class CandleBar:
     source: str
     delayed_flag: bool
     is_closed: bool
+    venue_symbol: str | None = None
+    quote_asset: str | None = None
 
     @property
     def t(self) -> str:
         return iso_from_ms(self.bucket_start_ms)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d = {
             "symbol": self.symbol,
             "interval": self.interval,
             "t": self.t,
@@ -69,6 +71,14 @@ class CandleBar:
             "delayedFlag": self.delayed_flag,
             "isClosed": self.is_closed,
         }
+        if self.venue_symbol is not None:
+            d["venueSymbol"] = self.venue_symbol
+        if self.quote_asset is not None:
+            d["quoteAsset"] = self.quote_asset
+            d["quoteAssetNote"] = "USDT is a stablecoin quote asset, not USD" if self.quote_asset == "USDT" else None
+            if d["quoteAssetNote"] is None:
+                del d["quoteAssetNote"]
+        return d
 
 
 @dataclass(frozen=True)

@@ -20,6 +20,8 @@ class Tick:
     source: str
     delayed_flag: bool
     trade_id: str | None = None
+    venue_symbol: str | None = None
+    quote_asset: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d = {
@@ -33,6 +35,13 @@ class Tick:
         }
         if self.trade_id is not None:
             d["trade_id"] = self.trade_id
+        if self.venue_symbol is not None:
+            d["venueSymbol"] = self.venue_symbol
+        if self.quote_asset is not None:
+            d["quoteAsset"] = self.quote_asset
+            d["quoteAssetNote"] = "USDT is a stablecoin quote asset, not USD" if self.quote_asset == "USDT" else None
+            if d["quoteAssetNote"] is None:
+                del d["quoteAssetNote"]
         return d
 
     @staticmethod
@@ -72,12 +81,14 @@ class Tick:
 
         Binance public trade stream is real-time market data (delayed_flag False).
         Expected fields: s (symbol), p (price), q (qty), T (trade time ms), t (trade id).
-        USDT quote != USD; canonical symbol preserves requested form (see binance_symbols).
+        USDT quote != USD; canonical symbol is user-facing (e.g. BTC-USD) while
+        venueSymbol preserves the Binance pair (BTCUSDT).
         """
-        from .binance_symbols import canonical_crypto_symbol
+        from .binance_symbols import canonical_crypto_symbol, quote_asset, venue_symbol
 
         raw_symbol = str(trade.get("s", ""))
-        symbol = normalize_symbol(canonical_crypto_symbol(raw_symbol))
+        canonical = canonical_crypto_symbol(raw_symbol)
+        symbol = normalize_symbol(canonical)
         price = float(trade["p"])
         if price <= 0:
             raise ValueError("non_positive_price")
@@ -87,6 +98,7 @@ class Tick:
             raise ValueError("missing_timestamp")
         trade_raw = trade.get("t")
         trade_id = str(trade_raw) if trade_raw is not None else None
+        venue = venue_symbol(canonical)
         return Tick(
             symbol=symbol,
             provider="binance",
@@ -96,6 +108,8 @@ class Tick:
             source="binance",
             delayed_flag=bool(delayed_flag),
             trade_id=trade_id,
+            venue_symbol=venue,
+            quote_asset=quote_asset(canonical),
         )
 
     @staticmethod

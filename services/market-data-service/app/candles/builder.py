@@ -35,6 +35,8 @@ class _OpenCandle:
     source: str
     delayed_flag: bool
     seen_trade_ids: set[str]
+    venue_symbol: str | None = None
+    quote_asset: str | None = None
 
     def to_bar(self, *, is_closed: bool) -> CandleBar:
         return CandleBar(
@@ -50,6 +52,8 @@ class _OpenCandle:
             source=self.source,
             delayed_flag=self.delayed_flag,
             is_closed=is_closed,
+            venue_symbol=self.venue_symbol,
+            quote_asset=self.quote_asset,
         )
 
 
@@ -184,6 +188,8 @@ class CandleBuilder:
             source=tick.source,
             delayed_flag=bool(tick.delayed_flag),
             seen_trade_ids={trade_id},
+            venue_symbol=getattr(tick, "venue_symbol", None),
+            quote_asset=getattr(tick, "quote_asset", None),
         )
 
     @staticmethod

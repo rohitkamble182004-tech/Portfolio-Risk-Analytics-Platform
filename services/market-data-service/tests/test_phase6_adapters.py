@@ -137,13 +137,15 @@ async def test_binance_trade_payload_maps_to_normalized_tick_exact():
     registry = SubscriptionRegistry()
     manager = BinanceStreamManager(publisher=publisher, registry=registry, websocket_factory=factory,
                                    min_backoff_seconds=0.01, max_backoff_seconds=0.02)
-    await manager.subscribe(["BTCUSDT"])
+    await manager.subscribe(["BTC-USD"])
     await asyncio.sleep(0.05)
     await manager.stop()
 
     assert len(publisher.ticks) == 1
     tick = publisher.ticks[0]
-    assert tick.symbol == "BTCUSDT"
+    assert tick.symbol == "BTC-USD"          # canonical
+    assert tick.venue_symbol == "BTCUSDT"    # Binance venue
+    assert tick.quote_asset == "USDT"        # USDT != USD
     assert tick.provider == "binance"
     assert tick.source == "binance"
     assert tick.price == 50000.5
@@ -167,7 +169,7 @@ def test_binance_symbol_mapping_and_usdt_not_usd():
     assert to_binance_stream_symbol("BTC-USD") == "btcusdt"
     assert to_binance_stream_symbol("BTCUSDT") == "btcusdt"
     assert canonical_crypto_symbol("BTC-USD") == "BTC-USD"
-    assert canonical_crypto_symbol("BTCUSDT") == "BTCUSDT"
+    assert canonical_crypto_symbol("BTCUSDT") == "BTC-USD"  # canonicalized to user-facing form
     assert is_crypto_symbol("BTC-USD") is True
     assert is_crypto_symbol("BTCUSDT") is True
     assert is_crypto_symbol("AAPL") is False
@@ -235,18 +237,26 @@ async def test_binance_ticks_flow_through_existing_candle_builder():
 
     manager = BinanceStreamManager(publisher=HookPublisher(), registry=registry, websocket_factory=factory,
                                    min_backoff_seconds=0.01, max_backoff_seconds=0.02)
-    await manager.subscribe(["BTCUSDT"])
+    await manager.subscribe(["BTC-USD"])
     await asyncio.sleep(0.1)
     await manager.stop()
 
     closes = [e for e in events if e.type == "candle_close"]
     assert len(closes) == 1
     bar = closes[0].candle
-    assert bar.symbol == "BTCUSDT"
+    assert bar.symbol == "BTC-USD"          # canonical
+    assert bar.venue_symbol == "BTCUSDT"
+    assert bar.quote_asset == "USDT"
     assert bar.open == 100.0 and bar.high == 101.0 and bar.low == 99.0 and bar.close == 99.0
     assert bar.volume == 6.0
     assert bar.source == "binance"
     assert bar.delayed_flag is False
+    # channel/group naming uses canonical symbol
+    close_event = closes[0]
+    assert close_event.channel == "market:candle:BTC-USD:1m"
+
+    # emitted tick payload carries canonical + venue + quote asset note
+    # (checked via the manager->publisher path in test_binance_trade_payload_maps_to_normalized_tick_exact)
 
 from app.candles.service import CandleAggregationService
 from app.models import Candle, UpstreamUnavailable
@@ -336,3 +346,17 @@ async def test_binance_reconciliation_failure_marks_degraded_no_carried_close():
     closes = [e for e in published if e.type == "candle_close"]
     assert not any(c.candle.bucket_start_ms == 1_704_067_260_000 for c in closes)
     assert svc.builder.snapshot_open("BTCUSDT", "1m") is None
+
+
+@pytest.mark.asyncio
+async def test_binance_tick_uses_canonical_symbol_in_redis_channels():
+    from app.streaming.redis_bus import symbol_channel
+
+    tick = Tick.from_binance_trade({"s": "BTCUSDT", "p": "1.0", "q": "1.0", "T": 1_700_000_000_000, "t": 1})
+    assert tick.symbol == "BTC-USD"
+    assert symbol_channel(tick.symbol) == "market:tick:BTC-USD"
+    d = tick.to_dict()
+    assert d["symbol"] == "BTC-USD"
+    assert d["venueSymbol"] == "BTCUSDT"
+    assert d["quoteAsset"] == "USDT"
+    assert "not USD" in d["quoteAssetNote"]

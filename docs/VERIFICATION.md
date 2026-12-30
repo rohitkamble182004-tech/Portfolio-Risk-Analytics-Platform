@@ -180,9 +180,16 @@ Binance `GET /api/v3/klines?symbol=BTCUSDT&interval=1m&startTime=1798628160000&e
 
 Note: volume is base-asset quantity (BTC) as summed from Binance trade `q`; matches kline base volume. Quote-volume differs by definition (not compared).
 
-### Symbol-mapping note (observed)
+### Symbol-mapping fix (executed, verified)
 
-Subscription was requested as `BTC-USD` (canonical refcount key) and routed to Binance stream `btcusdt@trade`. Emitted tick/candle symbol was `BTCUSDT` (from Binance payload). Mapping is functional for streaming/candles, but canonical-symbol consistency between requested symbol and emitted symbol should be normalized (known minor inconsistency; does not fabricate data).
+Canonical symbol is user-facing (`BTC-USD`). Binance venue symbol (`BTCUSDT`) is kept as `venueSymbol`; quote asset is `quoteAsset=USDT` with note `USDT is a stablecoin quote asset, not USD`. Conversion happens at the Binance adapter boundary only.
+
+Post-fix smoke (real):
+- Subscribe x2 `BTC-USD` => `subscribed:["BTC-USD"]` then `subscribed:[]`, `active:["BTC-USD"]`; status `subscriptions={"BTC-USD":{"binance":2}}`, `activeSubscriptions=1`, connected.
+- Tick channel `market:tick:BTC-USD`: `{"symbol":"BTC-USD","provider":"binance","price":48771.02,"volume":0.00026,"ts_utc_ms":1798628822643,"source":"binance","delayed_flag":false,"trade_id":"7092838232","venueSymbol":"BTCUSDT","quoteAsset":"USDT","quoteAssetNote":"USDT is a stablecoin quote asset, not USD"}`
+- Candle channel `market:candle:live:BTC-USD:1m`: candle payload `symbol=BTC-USD`, `venueSymbol=BTCUSDT`, `quoteAsset=USDT`, `delayedFlag=false`, `source=binance`.
+
+Portfolio valuation impact: holding ticker `BTC-USD` now matches emitted tick symbol `BTC-USD` (same string match path as existing valuation tracker); binance ticks carry `delayed_flag=false` so freshness resolves to `live` (not `unknown`/not delayed) when a price is present.
 
 ### Delayed-flag audit (code)
 

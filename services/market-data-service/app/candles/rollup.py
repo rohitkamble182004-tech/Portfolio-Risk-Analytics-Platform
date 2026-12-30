@@ -26,6 +26,8 @@ class _RollupState:
     delayed_flag: bool
     expected_1m: set[int]
     seen_1m: set[int]
+    venue_symbol: str | None = None
+    quote_asset: str | None = None
 
     def to_bar(self) -> CandleBar:
         return CandleBar(
@@ -41,6 +43,8 @@ class _RollupState:
             source=self.source,
             delayed_flag=self.delayed_flag,
             is_closed=True,
+            venue_symbol=self.venue_symbol,
+            quote_asset=self.quote_asset,
         )
 
 
@@ -75,6 +79,8 @@ class CandleRollup:
                     delayed_flag=bar.delayed_flag,
                     expected_1m=expected,
                     seen_1m=set(),
+                    venue_symbol=bar.venue_symbol,
+                    quote_asset=bar.quote_asset,
                 )
                 self._state[key] = state
             else:
