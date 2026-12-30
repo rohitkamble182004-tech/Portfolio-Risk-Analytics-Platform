@@ -128,13 +128,17 @@ public sealed class PortfolioValuationTracker(
         var delayed = false;
         string? source = null;
         DateTimeOffset latestPriceAsOf = DateTimeOffset.MinValue;
+        var pricedCount = 0;
+        var holdingCount = 0;
 
         foreach (var holding in portfolio.Holdings.Where(h => h.OrganizationId == portfolio.OrganizationId))
         {
+            holdingCount++;
             var cost = holding.AvgCost * holding.Quantity;
             costBasis += cost;
             if (TryGet(holding.Ticker) is { } price)
             {
+                pricedCount++;
                 var mv = price.Price * holding.Quantity;
                 marketValue += mv;
                 delayed = delayed || price.Delayed;
@@ -148,18 +152,29 @@ public sealed class PortfolioValuationTracker(
             }
         }
 
+        // No resolved prices => unknown freshness; never label "live" and never fabricate a priced total.
+        if (pricedCount == 0)
+        {
+            return new PortfolioValuationSnapshot(
+                portfolio.Id, portfolio.OrganizationId,
+                MarketValue: null, CostBasis: costBasis, UnrealizedPnl: null, ReturnPct: null,
+                ValuationAsOfUtc: null, Delayed: false, PriceSource: null, Freshness: "unknown",
+                Holdings: holdings);
+        }
+
         var pnl = marketValue - costBasis;
         var returnPct = costBasis > 0m ? pnl / costBasis * 100m : (decimal?)null;
-        var asOf = latestPriceAsOf == DateTimeOffset.MinValue ? DateTimeOffset.UtcNow : latestPriceAsOf;
-        return new PortfolioValuationSnapshot(portfolio.Id, portfolio.OrganizationId, marketValue, costBasis, pnl, returnPct, asOf, delayed, source, holdings);
+        var asOf = latestPriceAsOf == DateTimeOffset.MinValue ? (DateTimeOffset?)null : latestPriceAsOf;
+        var freshness = delayed ? "delayed" : "live";
+        return new PortfolioValuationSnapshot(portfolio.Id, portfolio.OrganizationId, marketValue, costBasis, pnl, returnPct, asOf, delayed, source, freshness, holdings);
     }
 
     public void RememberPortfolio(Portfolio portfolio) => _portfolioOrganizations[portfolio.Id] = portfolio.OrganizationId;
 
     private bool IsStale(Guid portfolioId, PortfolioRiskFreshnessSnapshot risk)
     {
-        if (risk.RiskAsOfUtc is null) return _valuations.ContainsKey(portfolioId);
-        return _valuations.TryGetValue(portfolioId, out var valuation) && valuation.ValuationAsOfUtc > risk.RiskAsOfUtc.Value;
+        if (risk.RiskAsOfUtc is null) return _valuations.TryGetValue(portfolioId, out var v) && v.ValuationAsOfUtc.HasValue;
+        return _valuations.TryGetValue(portfolioId, out var valuation) && valuation.ValuationAsOfUtc.HasValue && valuation.ValuationAsOfUtc.Value > risk.RiskAsOfUtc.Value;
     }
 
     // test seam

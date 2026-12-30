@@ -32,6 +32,7 @@ public sealed class PortfolioValuationController(
         tracker.RememberPortfolio(portfolio);
         var valuation = tracker.TryGetValuation(portfolioId) ?? tracker.Compute(portfolio);
         var risk = tracker.GetRiskFreshness(portfolioId);
+        var valuationIsStaleRisk = risk.RiskAsOfUtc.HasValue && valuation.ValuationAsOfUtc.HasValue && valuation.ValuationAsOfUtc.Value > risk.RiskAsOfUtc.Value;
         return Ok(new
         {
             portfolioId,
@@ -43,15 +44,15 @@ public sealed class PortfolioValuationController(
                 returnPct = valuation.ReturnPct,
                 asOfUtc = valuation.ValuationAsOfUtc,
                 delayed = valuation.Delayed,
-                freshness = valuation.Delayed ? "delayed" : "live",
+                freshness = valuation.Freshness,
                 priceSource = valuation.PriceSource,
             },
             risk = new
             {
                 asOfUtc = risk.RiskAsOfUtc,
-                isStale = risk.IsStale || (risk.RiskAsOfUtc.HasValue && valuation.ValuationAsOfUtc > risk.RiskAsOfUtc.Value),
+                isStale = risk.IsStale || valuationIsStaleRisk,
                 source = risk.Source,
-                freshnessLabel = risk.RiskAsOfUtc is null ? "risk_not_computed" : (valuation.ValuationAsOfUtc > (risk.RiskAsOfUtc ?? DateTimeOffset.MinValue) ? "stale" : "current"),
+                freshnessLabel = risk.RiskAsOfUtc is null ? "risk_not_computed" : (valuationIsStaleRisk ? "stale" : "current"),
             },
         });
     }

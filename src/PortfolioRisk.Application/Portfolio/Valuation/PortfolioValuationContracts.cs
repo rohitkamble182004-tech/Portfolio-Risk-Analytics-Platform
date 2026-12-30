@@ -10,13 +10,14 @@ public sealed record LivePriceSnapshot(
 public sealed record PortfolioValuationSnapshot(
     Guid PortfolioId,
     Guid OrganizationId,
-    decimal MarketValue,
+    decimal? MarketValue,
     decimal CostBasis,
-    decimal UnrealizedPnl,
+    decimal? UnrealizedPnl,
     decimal? ReturnPct,
-    DateTimeOffset ValuationAsOfUtc,
+    DateTimeOffset? ValuationAsOfUtc,
     bool Delayed,
     string? PriceSource,
+    string Freshness,
     IReadOnlyList<PortfolioHoldingValuation> Holdings);
 
 public sealed record PortfolioHoldingValuation(

@@ -25,15 +25,13 @@ jest.mock("@microsoft/signalr", () => {
   };
 });
 
+const mockGet: any = jest.fn();
+const mockPost: any = jest.fn(async () => ({ riskAsOfUtc: "2026-12-30T12:05:00Z" }));
 jest.mock("../../services/apiClient", () => ({
   apiClient: {
     getBaseURL: () => "http://localhost:8000/api/v1",
-    get: jest.fn(async () => ({
-      portfolioId: "p1",
-      valuation: { marketValue: 1500, unrealizedPnl: 250, asOfUtc: "2026-12-30T12:00:00Z", delayed: true, freshness: "delayed", priceSource: "finnhub" },
-      risk: { asOfUtc: "2026-12-30T11:00:00Z", isStale: true, freshnessLabel: "stale", source: "market_data_service" },
-    })),
-    post: jest.fn(async () => ({ riskAsOfUtc: "2026-12-30T12:05:00Z" })),
+    get: (...args: any[]) => mockGet(...args),
+    post: (...args: any[]) => mockPost(...args),
   },
 }));
 
@@ -42,7 +40,17 @@ jest.mock("../../services/authApi", () => ({
 }));
 
 describe("PortfolioLiveValueCard", () => {
+  beforeEach(() => {
+    mockGet.mockReset();
+    mockPost.mockClear();
+  });
+
   it("shows delayed valuation and stale risk-as-of clock distinctly", async () => {
+    mockGet.mockResolvedValue({
+      portfolioId: "p1",
+      valuation: { marketValue: 1500, unrealizedPnl: 250, asOfUtc: "2026-12-30T12:00:00Z", delayed: true, freshness: "delayed", priceSource: "finnhub" },
+      risk: { asOfUtc: "2026-12-30T11:00:00Z", isStale: true, freshnessLabel: "stale", source: "market_data_service" },
+    });
     render(<PortfolioLiveValueCard portfolioId="p1" />);
 
     await waitFor(() => expect(screen.getByTestId("live-market-value")).toHaveTextContent("1,500.00"));
@@ -50,5 +58,20 @@ describe("PortfolioLiveValueCard", () => {
     expect(screen.getByTestId("valuation-asof")).toHaveTextContent("prices as of");
     expect(screen.getByTestId("risk-asof")).toHaveTextContent("risk as of");
     expect(screen.getByTestId("risk-asof")).toHaveTextContent("stale");
+  });
+
+  it("shows no-price state (never Live) when holdings have no resolved price", async () => {
+    mockGet.mockResolvedValue({
+      portfolioId: "p1",
+      valuation: { marketValue: null, unrealizedPnl: null, asOfUtc: null, delayed: false, freshness: "unknown", priceSource: null },
+      risk: { asOfUtc: null, isStale: false, freshnessLabel: "risk_not_computed", source: null },
+    });
+    render(<PortfolioLiveValueCard portfolioId="p1" />);
+
+    await waitFor(() => expect(screen.getByTestId("valuation-freshness-badge")).toHaveTextContent("No price"));
+    expect(screen.getByTestId("live-market-value")).toHaveTextContent("—");
+    expect(screen.getByTestId("live-pnl")).toHaveTextContent("P&L —");
+    expect(screen.getByTestId("valuation-asof")).toHaveTextContent("no price yet");
+    expect(screen.getByTestId("valuation-freshness-badge")).not.toHaveTextContent("Live");
   });
 });

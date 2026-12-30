@@ -5,12 +5,12 @@ import { authApi } from "../../services/authApi";
 import { marketOrigin } from "../../services/marketApi";
 
 type ValuationState = {
-  marketValue: number;
-  unrealizedPnl: number;
-  asOfUtc?: string;
+  marketValue: number | null;
+  unrealizedPnl: number | null;
+  asOfUtc?: string | null;
   delayed: boolean;
-  freshness: "live" | "delayed";
-  priceSource?: string;
+  freshness: "live" | "delayed" | "unknown";
+  priceSource?: string | null;
 };
 
 type RiskFreshness = {
@@ -20,8 +20,8 @@ type RiskFreshness = {
   source?: string | null;
 };
 
-function fmtMoney(value: number | undefined): string {
-  if (value === undefined || !Number.isFinite(value)) return "—";
+function fmtMoney(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -41,13 +41,14 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
         const data: any = await apiClient.get(`/api/v1/portfolios/${portfolioId}/valuation`);
         if (cancelled) return;
         if (data?.valuation) {
+          const f = data.valuation.freshness === "delayed" ? "delayed" : data.valuation.freshness === "live" ? "live" : "unknown";
           setValuation({
-            marketValue: Number(data.valuation.marketValue ?? 0),
-            unrealizedPnl: Number(data.valuation.unrealizedPnl ?? 0),
-            asOfUtc: data.valuation.asOfUtc,
+            marketValue: typeof data.valuation.marketValue === "number" ? data.valuation.marketValue : null,
+            unrealizedPnl: typeof data.valuation.unrealizedPnl === "number" ? data.valuation.unrealizedPnl : null,
+            asOfUtc: data.valuation.asOfUtc ?? null,
             delayed: Boolean(data.valuation.delayed),
-            freshness: data.valuation.delayed ? "delayed" : "live",
-            priceSource: data.valuation.priceSource,
+            freshness: f,
+            priceSource: data.valuation.priceSource ?? null,
           });
         }
         if (data?.risk) {
@@ -74,13 +75,14 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
     conn.onclose(() => { if (!cancelled) setStatus("disconnected"); });
     conn.on("portfolioValue", (payload: any) => {
       if (cancelled || !payload) return;
+      const f = payload.freshness === "live" ? "live" : payload.freshness === "delayed" ? "delayed" : "unknown";
       setValuation({
-        marketValue: Number(payload.marketValue ?? 0),
-        unrealizedPnl: Number(payload.unrealizedPnl ?? 0),
-        asOfUtc: payload.asOfUtc ?? payload.valuationAsOfUtc,
+        marketValue: typeof payload.marketValue === "number" ? payload.marketValue : null,
+        unrealizedPnl: typeof payload.unrealizedPnl === "number" ? payload.unrealizedPnl : null,
+        asOfUtc: payload.asOfUtc ?? payload.valuationAsOfUtc ?? null,
         delayed: Boolean(payload.delayed),
-        freshness: payload.delayed ? "delayed" : (payload.freshness === "live" ? "live" : "delayed"),
-        priceSource: payload.priceSource,
+        freshness: f,
+        priceSource: payload.priceSource ?? null,
       });
       setRisk((prev) => prev ? { ...prev, isStale: true, freshnessLabel: prev.asOfUtc ? "stale" : prev.freshnessLabel } : prev);
     });
@@ -119,7 +121,13 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
     return new Date(valuation.asOfUtc).getTime() > new Date(risk.asOfUtc).getTime();
   }, [risk, valuation?.asOfUtc]);
 
-  const badge = status === "reconnecting" ? "Reconnecting" : status === "connecting" ? "Connecting" : status === "disconnected" ? "Down" : (valuation?.delayed ? "Delayed" : "Live");
+  const noPrice = !valuation || valuation.freshness === "unknown";
+  const badge = status === "reconnecting" ? "Reconnecting"
+    : status === "connecting" ? "Connecting"
+    : status === "disconnected" ? "Down"
+    : noPrice ? "No price"
+    : (valuation.delayed ? "Delayed" : "Live");
+  const badgeClass = badge.toLowerCase().replace(/ /g, "-");
   const riskLabel = !risk?.asOfUtc
     ? "risk not computed"
     : `risk as of ${new Date(risk.asOfUtc).toLocaleTimeString()}${riskStale ? " (stale vs valuation)" : ""}`;
@@ -130,16 +138,16 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
         <div>
           <div style={{ fontSize: 12, color: "#94a3b8" }}>Live valuation (separate from risk)</div>
           <div style={{ fontSize: 24, fontWeight: 700 }} data-testid="live-market-value">
-            {valuation ? `$${fmtMoney(valuation.marketValue)}` : "—"}
+            {valuation && valuation.marketValue !== null ? `$${fmtMoney(valuation.marketValue)}` : "—"}
           </div>
           <div data-testid="live-pnl" style={{ color: (valuation?.unrealizedPnl ?? 0) >= 0 ? "#22c55e" : "#ef4444" }}>
-            P&L {valuation ? `$${fmtMoney(valuation.unrealizedPnl)}` : "—"}
+            P&L {valuation && valuation.unrealizedPnl !== null ? `$${fmtMoney(valuation.unrealizedPnl)}` : "—"}
           </div>
         </div>
         <div style={{ textAlign: "right" }}>
-          <span data-testid="valuation-freshness-badge" className={`market-badge market-badge--${badge.toLowerCase()}`}>{badge}</span>
+          <span data-testid="valuation-freshness-badge" className={`market-badge market-badge--${badgeClass}`}>{badge}</span>
           <div data-testid="valuation-asof" style={{ fontSize: 12, color: "#94a3b8", marginTop: 6 }}>
-            {valuation?.asOfUtc ? `prices as of ${new Date(valuation.asOfUtc).toLocaleTimeString()}` : "no live price yet"}
+            {valuation?.asOfUtc ? `prices as of ${new Date(valuation.asOfUtc).toLocaleTimeString()}` : "no price yet"}
           </div>
           <div data-testid="risk-asof" style={{ fontSize: 12, marginTop: 4, color: riskStale ? "#fde68a" : "#94a3b8" }}>
             {riskLabel}

@@ -19,7 +19,7 @@ public sealed class PortfolioValuationPublisher(IHubContext<PortfolioHub> hub) :
             asOfUtc = valuation.ValuationAsOfUtc,
             valuationAsOfUtc = valuation.ValuationAsOfUtc,
             delayed = valuation.Delayed,
-            freshness = valuation.Delayed ? "delayed" : "live",
+            freshness = valuation.Freshness,
             priceSource = valuation.PriceSource,
             holdings = valuation.Holdings.Select(h => new
             {

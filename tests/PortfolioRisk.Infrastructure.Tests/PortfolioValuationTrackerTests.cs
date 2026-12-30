@@ -65,11 +65,30 @@ public sealed class PortfolioValuationTrackerTests
         var valuation = tracker.TryGetValuation(portfolio.Id);
         valuation.Should().NotBeNull();
         valuation!.Delayed.Should().BeTrue();
+        valuation.Freshness.Should().Be("delayed");
         valuation.MarketValue.Should().Be(1500m);
 
         var risk = tracker.GetRiskFreshness(portfolio.Id);
         risk.RiskAsOfUtc.Should().NotBeNull();
         risk.IsStale.Should().BeTrue(); // valuation newer than risk
+    }
+
+    [Fact]
+    public void No_price_means_unknown_freshness_and_null_market_value()
+    {
+        var (tracker, _, _) = CreateTracker(debounceMs: 60);
+        var portfolio = MakePortfolio(OrgA, "AAPL", 10m, 100m);
+
+        var valuation = tracker.Compute(portfolio);
+
+        valuation.Freshness.Should().Be("unknown");
+        valuation.MarketValue.Should().BeNull();
+        valuation.UnrealizedPnl.Should().BeNull();
+        valuation.ReturnPct.Should().BeNull();
+        valuation.ValuationAsOfUtc.Should().BeNull();
+        valuation.PriceSource.Should().BeNull();
+        valuation.Delayed.Should().BeFalse();
+        valuation.CostBasis.Should().Be(1000m);
     }
 
     [Fact]
