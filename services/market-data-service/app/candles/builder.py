@@ -70,9 +70,10 @@ class CandleBuilder:
 
     @staticmethod
     def _trade_id(tick: Tick) -> str:
-        # Finnhub has no stable trade id in the basic trade payload; build a stable
-        # dedupe key from source+symbol+ts+price+volume. This prevents double-counting
-        # when a message is replayed/duplicated, without inventing data.
+        # Prefer provider trade id when present (Binance). Fall back to a stable
+        # composite key to prevent double-counting duplicated messages without inventing data.
+        if tick.trade_id:
+            return f"{tick.source}|{tick.symbol}|trade|{tick.trade_id}"
         vol = "" if tick.volume is None else repr(tick.volume)
         return f"{tick.source}|{tick.symbol}|{tick.ts_utc_ms}|{repr(tick.price)}|{vol}"
 
