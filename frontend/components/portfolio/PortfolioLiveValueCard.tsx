@@ -27,46 +27,50 @@ function fmtMoney(value: number | null | undefined): string {
   return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+const SILENCE_DOWN_MS = 45_000;
+const POLL_MS = 15_000;
+
 export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: string }) {
   const [valuation, setValuation] = useState<ValuationState | null>(null);
   const [risk, setRisk] = useState<RiskFreshness | null>(null);
   const [status, setStatus] = useState<"connecting" | "connected" | "reconnecting" | "disconnected">("connecting");
+  const [hubSilent, setHubSilent] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    let lastMessageAt = 0;
     const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? apiClient.getBaseURL() ?? "";
     const origin = (() => { try { return new URL(base, window.location.origin).origin; } catch { return window.location.origin; } })();
     const hubUrl = process.env.NEXT_PUBLIC_PORTFOLIO_HUB_URL ?? `${origin}/hubs/portfolio`;
 
-    void (async () => {
+    const applyValuation = (data: any) => {
+      if (!data?.valuation) return;
+      const f = data.valuation.freshness === "delayed" ? "delayed" : data.valuation.freshness === "live" ? "live" : "unknown";
+      setValuation({
+        marketValue: typeof data.valuation.marketValue === "number" ? data.valuation.marketValue : null,
+        unrealizedPnl: typeof data.valuation.unrealizedPnl === "number" ? data.valuation.unrealizedPnl : null,
+        asOfUtc: data.valuation.asOfUtc ?? null,
+        delayed: Boolean(data.valuation.delayed),
+        freshness: f,
+        priceSource: data.valuation.priceSource ?? null,
+        quoteAsset: data.valuation.quoteAsset ?? null,
+        quoteNote: data.valuation.quoteNote ?? null,
+      });
+      if (data?.risk) {
+        setRisk({ asOfUtc: data.risk.asOfUtc, isStale: Boolean(data.risk.isStale), freshnessLabel: String(data.risk.freshnessLabel ?? "unknown"), source: data.risk.source });
+      }
+    };
+
+    const fetchSnapshot = async () => {
       try {
         const data: any = await apiClient.get(`/api/v1/portfolios/${portfolioId}/valuation`);
-        if (cancelled) return;
-        if (data?.valuation) {
-          const f = data.valuation.freshness === "delayed" ? "delayed" : data.valuation.freshness === "live" ? "live" : "unknown";
-          setValuation({
-            marketValue: typeof data.valuation.marketValue === "number" ? data.valuation.marketValue : null,
-            unrealizedPnl: typeof data.valuation.unrealizedPnl === "number" ? data.valuation.unrealizedPnl : null,
-            asOfUtc: data.valuation.asOfUtc ?? null,
-            delayed: Boolean(data.valuation.delayed),
-            freshness: f,
-            priceSource: data.valuation.priceSource ?? null,
-            quoteAsset: data.valuation.quoteAsset ?? null,
-            quoteNote: data.valuation.quoteNote ?? null,
-          });
-        }
-        if (data?.risk) {
-          setRisk({
-            asOfUtc: data.risk.asOfUtc,
-            isStale: Boolean(data.risk.isStale),
-            freshnessLabel: String(data.risk.freshnessLabel ?? "unknown"),
-            source: data.risk.source,
-          });
-        }
+        if (!cancelled) applyValuation(data);
       } catch {
-        // initial snapshot unavailable; live updates may still arrive
+        // keep last known snapshot
       }
-    })();
+    };
+
+    void fetchSnapshot();
 
     const conn = new HubConnectionBuilder()
       .withUrl(hubUrl, { accessTokenFactory: () => authApi.getToken() ?? "" })
@@ -79,6 +83,8 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
     conn.onclose(() => { if (!cancelled) setStatus("disconnected"); });
     conn.on("portfolioValue", (payload: any) => {
       if (cancelled || !payload) return;
+      lastMessageAt = Date.now();
+      setHubSilent(false);
       const f = payload.freshness === "live" ? "live" : payload.freshness === "delayed" ? "delayed" : "unknown";
       setValuation({
         marketValue: typeof payload.marketValue === "number" ? payload.marketValue : null,
@@ -102,11 +108,27 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
       });
     });
 
+    const silenceTimer = window.setInterval(() => {
+      if (cancelled) return;
+      if (conn.state !== HubConnectionState.Connected) return;
+      if (lastMessageAt === 0) return;
+      if (Date.now() - lastMessageAt > SILENCE_DOWN_MS) {
+        setHubSilent(true);
+        void fetchSnapshot();
+      }
+    }, POLL_MS);
+
+    const pollTimer = window.setInterval(() => {
+      if (cancelled) return;
+      if (conn.state !== HubConnectionState.Connected) void fetchSnapshot();
+    }, POLL_MS);
+
     (async () => {
       try {
         setStatus("connecting");
         await conn.start();
         if (cancelled) return;
+        lastMessageAt = Date.now();
         setStatus("connected");
         await conn.invoke("SubscribePortfolio", portfolioId);
       } catch {
@@ -116,6 +138,8 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
 
     return () => {
       cancelled = true;
+      window.clearInterval(silenceTimer);
+      window.clearInterval(pollTimer);
       void conn.invoke("UnsubscribePortfolio", portfolioId).catch(() => undefined).finally(() => { void conn.stop(); });
     };
   }, [portfolioId]);
@@ -128,9 +152,10 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
   }, [risk, valuation?.asOfUtc]);
 
   const noPrice = !valuation || valuation.freshness === "unknown";
-  const badge = status === "reconnecting" ? "Reconnecting"
-    : status === "connecting" ? "Connecting"
-    : status === "disconnected" ? "Down"
+  const effectiveStatus = (status === "connected" && hubSilent) ? "disconnected" : status;
+  const badge = effectiveStatus === "reconnecting" ? "Reconnecting"
+    : effectiveStatus === "connecting" ? "Connecting"
+    : effectiveStatus === "disconnected" ? "Down"
     : noPrice ? "No price"
     : (valuation.delayed ? "Delayed" : "Live");
   const badgeClass = badge.toLowerCase().replace(/ /g, "-");
