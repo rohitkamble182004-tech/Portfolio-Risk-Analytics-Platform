@@ -11,6 +11,8 @@ type ValuationState = {
   delayed: boolean;
   freshness: "live" | "delayed" | "unknown";
   priceSource?: string | null;
+  quoteAsset?: string | null;
+  quoteNote?: string | null;
 };
 
 type RiskFreshness = {
@@ -49,6 +51,8 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
             delayed: Boolean(data.valuation.delayed),
             freshness: f,
             priceSource: data.valuation.priceSource ?? null,
+            quoteAsset: data.valuation.quoteAsset ?? null,
+            quoteNote: data.valuation.quoteNote ?? null,
           });
         }
         if (data?.risk) {
@@ -83,6 +87,8 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
         delayed: Boolean(payload.delayed),
         freshness: f,
         priceSource: payload.priceSource ?? null,
+        quoteAsset: payload.quoteAsset ?? null,
+        quoteNote: payload.quoteNote ?? null,
       });
       setRisk((prev) => prev ? { ...prev, isStale: true, freshnessLabel: prev.asOfUtc ? "stale" : prev.freshnessLabel } : prev);
     });
@@ -149,6 +155,11 @@ export default function PortfolioLiveValueCard({ portfolioId }: { portfolioId: s
           <div data-testid="valuation-asof" style={{ fontSize: 12, color: "#94a3b8", marginTop: 6 }}>
             {valuation?.asOfUtc ? `prices as of ${new Date(valuation.asOfUtc).toLocaleTimeString()}` : "no price yet"}
           </div>
+          {valuation?.quoteAsset ? (
+            <div data-testid="valuation-quote-asset" style={{ fontSize: 12, color: "#f59e0b", marginTop: 4 }} title={valuation.quoteNote ?? undefined}>
+              priced in {valuation.quoteAsset}{valuation.quoteAsset === "USDT" ? " (not USD)" : ""}
+            </div>
+          ) : null}
           <div data-testid="risk-asof" style={{ fontSize: 12, marginTop: 4, color: riskStale ? "#fde68a" : "#94a3b8" }}>
             {riskLabel}
           </div>

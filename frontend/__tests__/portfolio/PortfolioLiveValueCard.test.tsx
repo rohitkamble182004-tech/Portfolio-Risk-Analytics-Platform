@@ -74,4 +74,18 @@ describe("PortfolioLiveValueCard", () => {
     expect(screen.getByTestId("valuation-asof")).toHaveTextContent("no price yet");
     expect(screen.getByTestId("valuation-freshness-badge")).not.toHaveTextContent("Live");
   });
+
+  it("shows USDT quote note for crypto-priced valuation", async () => {
+    mockGet.mockResolvedValue({
+      portfolioId: "p1",
+      valuation: { marketValue: 25000, unrealizedPnl: 5000, asOfUtc: "2026-12-30T12:00:00Z", delayed: false, freshness: "live", priceSource: "binance", quoteAsset: "USDT", quoteNote: "USDT is a stablecoin quote asset, not USD" },
+      risk: { asOfUtc: null, isStale: false, freshnessLabel: "risk_not_computed", source: null },
+    });
+    render(<PortfolioLiveValueCard portfolioId="p1" />);
+
+    await waitFor(() => expect(screen.getByTestId("live-market-value")).toHaveTextContent("25,000.00"));
+    expect(screen.getByTestId("valuation-freshness-badge")).toHaveTextContent("Live");
+    expect(screen.getByTestId("valuation-quote-asset")).toHaveTextContent("priced in USDT");
+    expect(screen.getByTestId("valuation-quote-asset")).toHaveTextContent("not USD");
+  });
 });

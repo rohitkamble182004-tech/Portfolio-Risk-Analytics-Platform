@@ -182,6 +182,63 @@ public sealed class PortfolioValuationTrackerTests
         return (tracker, publisher, repo);
     }
 
+    [Fact]
+    public void Binance_canonical_tick_yields_live_valuation_with_usdt_quote_asset()
+    {
+        var (tracker, _, _) = CreateTracker(debounceMs: 60);
+        var portfolio = Portfolio.Create(OrgA, "Crypto", null, "USD", null, DateTimeOffset.UtcNow);
+        portfolio.Holdings.Add(Holding.Create(portfolio.Id, OrgA, "BTC-USD", 0.5m, 40000m));
+
+        // Simulate relayed Binance tick/candle price (canonical symbol, delayed_flag=false, quoteAsset USDT)
+        tracker.Upsert(new LivePriceSnapshot("BTC-USD", 50000m, DateTimeOffset.UtcNow, "binance", Delayed: false, QuoteAsset: "USDT"));
+
+        var valuation = tracker.Compute(portfolio);
+
+        valuation.Freshness.Should().Be("live");
+        valuation.Delayed.Should().BeFalse();
+        valuation.PriceSource.Should().Be("binance");
+        valuation.QuoteAsset.Should().Be("USDT");
+        valuation.MarketValue.Should().Be(25000m); // 0.5 * 50000
+        valuation.UnrealizedPnl.Should().Be(5000m); // 25000 - (0.5*40000)
+        valuation.Holdings.Single().QuoteAsset.Should().Be("USDT");
+    }
+
+    [Fact]
+    public void Mixed_portfolio_delayed_equity_and_live_crypto_is_conservatively_delayed()
+    {
+        var (tracker, _, _) = CreateTracker(debounceMs: 60);
+        var portfolio = Portfolio.Create(OrgA, "Mixed", null, "USD", null, DateTimeOffset.UtcNow);
+        portfolio.Holdings.Add(Holding.Create(portfolio.Id, OrgA, "AAPL", 10m, 100m));
+        portfolio.Holdings.Add(Holding.Create(portfolio.Id, OrgA, "BTC-USD", 0.1m, 40000m));
+
+        tracker.Upsert(new LivePriceSnapshot("AAPL", 150m, DateTimeOffset.UtcNow, "finnhub", Delayed: true, QuoteAsset: "USD"));
+        tracker.Upsert(new LivePriceSnapshot("BTC-USD", 50000m, DateTimeOffset.UtcNow, "binance", Delayed: false, QuoteAsset: "USDT"));
+
+        var valuation = tracker.Compute(portfolio);
+
+        valuation.Freshness.Should().Be("delayed");
+        valuation.Delayed.Should().BeTrue(); // most conservative label
+        valuation.Freshness.Should().NotBe("live");
+        valuation.MarketValue.Should().Be(10m * 150m + 0.1m * 50000m);
+        // mixed quote assets => no single quoteAsset surfaced
+        valuation.QuoteAsset.Should().BeNull();
+    }
+
+    [Fact]
+    public void MarketEventSink_extracts_quote_asset_from_binance_candle_payload()
+    {
+        var json = System.Text.Json.JsonDocument.Parse("""
+            {"type":"candle_update","channel":"market:candle:live:BTC-USD:1m","candle":{"symbol":"BTC-USD","interval":"1m","t":"2026-12-30T11:07:00Z","o":48771.02,"h":48771.02,"l":48771.02,"c":48771.02,"v":0.00026,"tradeCount":1,"source":"binance","delayedFlag":false,"isClosed":false,"venueSymbol":"BTCUSDT","quoteAsset":"USDT","quoteAssetNote":"USDT is a stablecoin quote asset, not USD"}}
+            """);
+        var ok = PortfolioRisk.Api.Hubs.MarketHubEventSink.TryExtractPrice(PortfolioRisk.Api.Hubs.MarketEventKind.CandleUpdate, json.RootElement, out var price, out var asOf, out var source, out var delayed, out var quoteAsset);
+        ok.Should().BeTrue();
+        price.Should().Be(48771.02m);
+        source.Should().Be("binance");
+        delayed.Should().BeFalse();
+        quoteAsset.Should().Be("USDT");
+        asOf.Should().BeCloseTo(DateTimeOffset.Parse("2026-12-30T11:07:00Z"), TimeSpan.FromSeconds(1));
+    }
+
     private static Portfolio MakePortfolio(Guid orgId, string ticker, decimal qty, decimal avgCost)
     {
         var portfolio = Portfolio.Create(orgId, "Test", null, "USD", null, DateTimeOffset.UtcNow);

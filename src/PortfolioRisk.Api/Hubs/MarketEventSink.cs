@@ -34,18 +34,19 @@ public sealed class MarketHubEventSink(IHubContext<MarketHub> hub, IMarketPriceO
         // JsonElement preserves verbatim JSON payload fields (source, delayedFlag, delayed_flag, ...).
         await hub.Clients.Group(group).SendAsync(method, payload, cancellationToken).ConfigureAwait(false);
 
-        if (priceObserver is not null && TryExtractPrice(kind, payload, out var price, out var asOfUtc, out var source, out var delayed))
+        if (priceObserver is not null && TryExtractPrice(kind, payload, out var price, out var asOfUtc, out var source, out var delayed, out var quoteAsset))
         {
-            await priceObserver.OnMarketPriceAsync(symbol, price, asOfUtc, source, delayed, cancellationToken).ConfigureAwait(false);
+            await priceObserver.OnMarketPriceAsync(symbol, price, asOfUtc, source, delayed, quoteAsset, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    internal static bool TryExtractPrice(MarketEventKind kind, JsonElement payload, out decimal price, out DateTimeOffset asOfUtc, out string source, out bool delayed)
+    public static bool TryExtractPrice(MarketEventKind kind, JsonElement payload, out decimal price, out DateTimeOffset asOfUtc, out string source, out bool delayed, out string? quoteAsset)
     {
         price = 0m;
         asOfUtc = DateTimeOffset.UtcNow;
         source = "unknown";
         delayed = true;
+        quoteAsset = null;
         try
         {
             if (kind is MarketEventKind.CandleClose or MarketEventKind.CandleUpdate
@@ -54,6 +55,7 @@ public sealed class MarketHubEventSink(IHubContext<MarketHub> hub, IMarketPriceO
                 if (!TryReadDecimal(candle, "c", out price) && !TryReadDecimal(candle, "close", out price)) return false;
                 source = ReadString(candle, "source") ?? "unknown";
                 delayed = ReadBool(candle, "delayedFlag") ?? ReadBool(candle, "delayed_flag") ?? true;
+                quoteAsset = ReadString(candle, "quoteAsset") ?? ReadString(candle, "quote_asset");
                 asOfUtc = ReadTime(candle) ?? DateTimeOffset.UtcNow;
                 return price > 0;
             }
@@ -63,6 +65,7 @@ public sealed class MarketHubEventSink(IHubContext<MarketHub> hub, IMarketPriceO
                 if (!TryReadDecimal(payload, "price", out price)) return false;
                 source = ReadString(payload, "source") ?? "unknown";
                 delayed = ReadBool(payload, "delayed_flag") ?? ReadBool(payload, "delayedFlag") ?? true;
+                quoteAsset = ReadString(payload, "quoteAsset") ?? ReadString(payload, "quote_asset");
                 asOfUtc = ReadTime(payload) ?? DateTimeOffset.UtcNow;
                 return price > 0;
             }

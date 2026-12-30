@@ -5,7 +5,8 @@ public sealed record LivePriceSnapshot(
     decimal Price,
     DateTimeOffset AsOfUtc,
     string Source,
-    bool Delayed);
+    bool Delayed,
+    string? QuoteAsset = null);
 
 public sealed record PortfolioValuationSnapshot(
     Guid PortfolioId,
@@ -18,6 +19,7 @@ public sealed record PortfolioValuationSnapshot(
     bool Delayed,
     string? PriceSource,
     string Freshness,
+    string? QuoteAsset,
     IReadOnlyList<PortfolioHoldingValuation> Holdings);
 
 public sealed record PortfolioHoldingValuation(
@@ -29,7 +31,8 @@ public sealed record PortfolioHoldingValuation(
     decimal MarketValue,
     decimal UnrealizedPnl,
     bool Delayed,
-    DateTimeOffset? PriceAsOfUtc);
+    DateTimeOffset? PriceAsOfUtc,
+    string? QuoteAsset = null);
 
 public sealed record PortfolioRiskFreshnessSnapshot(
     Guid PortfolioId,

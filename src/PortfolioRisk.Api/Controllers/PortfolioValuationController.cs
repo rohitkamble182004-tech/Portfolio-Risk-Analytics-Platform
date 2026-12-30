@@ -46,6 +46,8 @@ public sealed class PortfolioValuationController(
                 delayed = valuation.Delayed,
                 freshness = valuation.Freshness,
                 priceSource = valuation.PriceSource,
+                quoteAsset = valuation.QuoteAsset,
+                quoteNote = valuation.QuoteAsset == "USDT" ? "USDT is a stablecoin quote asset, not USD" : null,
             },
             risk = new
             {

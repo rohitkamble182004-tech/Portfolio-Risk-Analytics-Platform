@@ -54,11 +54,11 @@ public sealed class PortfolioValuationTracker(
     public void ClearDirty(Guid portfolioId) => _dirty.TryRemove(portfolioId, out _);
     public bool TryGetOrganization(Guid portfolioId, out Guid organizationId) => _portfolioOrganizations.TryGetValue(portfolioId, out organizationId);
 
-    public async ValueTask OnMarketPriceAsync(string symbol, decimal price, DateTimeOffset asOfUtc, string source, bool delayed, CancellationToken cancellationToken = default)
+    public async ValueTask OnMarketPriceAsync(string symbol, decimal price, DateTimeOffset asOfUtc, string source, bool delayed, string? quoteAsset = null, CancellationToken cancellationToken = default)
     {
         if (!options.Value.Enabled) return;
         if (string.IsNullOrWhiteSpace(symbol) || price <= 0) return;
-        Upsert(new LivePriceSnapshot(symbol.Trim().ToUpperInvariant(), price, asOfUtc, source, delayed));
+        Upsert(new LivePriceSnapshot(symbol.Trim().ToUpperInvariant(), price, asOfUtc, source, delayed, quoteAsset));
 
         List<Portfolio> affected;
         try
@@ -127,6 +127,8 @@ public sealed class PortfolioValuationTracker(
         decimal costBasis = 0m;
         var delayed = false;
         string? source = null;
+        string? quoteAsset = null;
+        var quoteAssetMixed = false;
         DateTimeOffset latestPriceAsOf = DateTimeOffset.MinValue;
         var pricedCount = 0;
         var holdingCount = 0;
@@ -143,8 +145,13 @@ public sealed class PortfolioValuationTracker(
                 marketValue += mv;
                 delayed = delayed || price.Delayed;
                 source ??= price.Source;
+                if (!string.IsNullOrWhiteSpace(price.QuoteAsset))
+                {
+                    if (quoteAsset is null) quoteAsset = price.QuoteAsset;
+                    else if (!string.Equals(quoteAsset, price.QuoteAsset, StringComparison.OrdinalIgnoreCase)) quoteAssetMixed = true;
+                }
                 if (price.AsOfUtc > latestPriceAsOf) latestPriceAsOf = price.AsOfUtc;
-                holdings.Add(new PortfolioHoldingValuation(holding.Id, holding.Ticker, holding.Quantity, holding.AvgCost, price.Price, mv, mv - cost, price.Delayed, price.AsOfUtc));
+                holdings.Add(new PortfolioHoldingValuation(holding.Id, holding.Ticker, holding.Quantity, holding.AvgCost, price.Price, mv, mv - cost, price.Delayed, price.AsOfUtc, price.QuoteAsset));
             }
             else
             {
@@ -158,7 +165,7 @@ public sealed class PortfolioValuationTracker(
             return new PortfolioValuationSnapshot(
                 portfolio.Id, portfolio.OrganizationId,
                 MarketValue: null, CostBasis: costBasis, UnrealizedPnl: null, ReturnPct: null,
-                ValuationAsOfUtc: null, Delayed: false, PriceSource: null, Freshness: "unknown",
+                ValuationAsOfUtc: null, Delayed: false, PriceSource: null, Freshness: "unknown", QuoteAsset: null,
                 Holdings: holdings);
         }
 
@@ -166,7 +173,7 @@ public sealed class PortfolioValuationTracker(
         var returnPct = costBasis > 0m ? pnl / costBasis * 100m : (decimal?)null;
         var asOf = latestPriceAsOf == DateTimeOffset.MinValue ? (DateTimeOffset?)null : latestPriceAsOf;
         var freshness = delayed ? "delayed" : "live";
-        return new PortfolioValuationSnapshot(portfolio.Id, portfolio.OrganizationId, marketValue, costBasis, pnl, returnPct, asOf, delayed, source, freshness, holdings);
+        return new PortfolioValuationSnapshot(portfolio.Id, portfolio.OrganizationId, marketValue, costBasis, pnl, returnPct, asOf, delayed, source, freshness, quoteAssetMixed ? null : quoteAsset, holdings);
     }
 
     public void RememberPortfolio(Portfolio portfolio) => _portfolioOrganizations[portfolio.Id] = portfolio.OrganizationId;
@@ -183,5 +190,5 @@ public sealed class PortfolioValuationTracker(
 
 public interface IMarketPriceObserver
 {
-    ValueTask OnMarketPriceAsync(string symbol, decimal price, DateTimeOffset asOfUtc, string source, bool delayed, CancellationToken cancellationToken = default);
+    ValueTask OnMarketPriceAsync(string symbol, decimal price, DateTimeOffset asOfUtc, string source, bool delayed, string? quoteAsset = null, CancellationToken cancellationToken = default);
 }

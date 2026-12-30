@@ -21,6 +21,8 @@ public sealed class PortfolioValuationPublisher(IHubContext<PortfolioHub> hub) :
             delayed = valuation.Delayed,
             freshness = valuation.Freshness,
             priceSource = valuation.PriceSource,
+            quoteAsset = valuation.QuoteAsset,
+            quoteNote = valuation.QuoteAsset == "USDT" ? "USDT is a stablecoin quote asset, not USD" : null,
             holdings = valuation.Holdings.Select(h => new
             {
                 holdingId = h.HoldingId,
@@ -32,6 +34,7 @@ public sealed class PortfolioValuationPublisher(IHubContext<PortfolioHub> hub) :
                 unrealizedPnl = h.UnrealizedPnl,
                 delayed = h.Delayed,
                 priceAsOfUtc = h.PriceAsOfUtc,
+                quoteAsset = h.QuoteAsset,
             }),
         }, cancellationToken);
     }
