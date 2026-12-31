@@ -36,13 +36,19 @@ builder.Services.AddPortfolioRiskAi(builder.Configuration);
 builder.Services.AddMarketDataServices(builder.Configuration);
 builder.Services.AddLiveMarketDataProxy(builder.Configuration);
 
-// CORS only from explicit configuration. No wildcard + credentials. No cookie auth in Phase 2.
+// CORS only from explicit configuration. No wildcard + credentials.
 var allowedOrigins = ReadAllowedOrigins(builder.Configuration);
-var validOrigins = allowedOrigins
+var originSet = allowedOrigins
     .Where(origin => Uri.TryCreate(origin, UriKind.Absolute, out _))
     .Where(origin => origin != "*")
     .Distinct(StringComparer.OrdinalIgnoreCase)
-    .ToArray();
+    .ToList();
+if (builder.Environment.IsDevelopment())
+{
+    foreach (var dev in new[] { "http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5280", "http://127.0.0.1:5280" })
+        if (!originSet.Contains(dev, StringComparer.OrdinalIgnoreCase)) originSet.Add(dev);
+}
+var validOrigins = originSet.ToArray();
 
 builder.Services.AddCors(options =>
 {
@@ -51,8 +57,9 @@ builder.Services.AddCors(options =>
         if (validOrigins.Length > 0)
         {
             policy.WithOrigins(validOrigins)
-                .WithHeaders("Content-Type", "Accept", "Authorization", "X-Correlation-ID", "X-Api-Version", "X-Request-ID", "X-CSRF-Token", "X-Client")
-                .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials();
         }
     });
 });

@@ -29,7 +29,10 @@ public static class PortfolioRiskPersistenceServiceCollectionExtensions
             else options.UseNpgsql(connectionString);
         });
         services.AddScoped<IPortfolioRepository, EfCorePortfolioRepository>();
-        services.AddScoped<IPortfolioPriceProvider, DailyPricePortfolioPriceProvider>();
+        services.AddScoped<DailyPricePortfolioPriceProvider>();
+        services.AddScoped<IPortfolioPriceProvider>(sp => new PortfolioRisk.Infrastructure.PortfolioManagement.LiveOverlayPortfolioPriceProvider(
+            sp.GetRequiredService<DailyPricePortfolioPriceProvider>(),
+            sp.GetService<PortfolioRisk.Application.PortfolioValuation.IPortfolioLivePriceStore>()));
         services.AddScoped<PortfolioApplicationService>();
         services.AddScoped<PortfolioRisk.Application.PortfolioValuation.IPortfolioRiskRecalculator, PortfolioRiskRecalculator>();
         services.AddScoped<ISimulationJobRepository, EfCoreSimulationJobRepository>();

@@ -21,17 +21,29 @@ public sealed class PortfolioApplicationService(
     {
         var (organizationId, _) = await RequirePermissionAsync(PermissionConstants.PortfolioRead, cancellationToken);
         var portfolios = await repository.ListAsync(organizationId, cancellationToken);
+        var tickers = portfolios.SelectMany(p => p.Holdings).Select(h => h.Ticker).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var prices = await priceProvider.GetLatestPricesAsync(tickers, cancellationToken).ConfigureAwait(false);
         return portfolios
             .OrderByDescending(p => p.CreatedAtUtc)
-            .Select(p => new PortfolioSummary(
-                p.Id,
-                p.Name,
-                p.Value,
-                p.Holdings.Count,
-                p.CreatedAtUtc.ToUniversalTime(),
-                p.Description,
-                p.Currency,
-                p.Benchmark))
+            .Select(p =>
+            {
+                var liveValue = p.Holdings.Sum(h =>
+                {
+                    var key = (h.Ticker ?? string.Empty).Trim().ToUpperInvariant();
+                    return prices.TryGetValue(key, out var price) && price > 0m ? h.Quantity * price : 0m;
+                });
+                var hasPriced = p.Holdings.Any(h => prices.TryGetValue((h.Ticker ?? string.Empty).Trim().ToUpperInvariant(), out var px) && px > 0m);
+                var value = hasPriced ? liveValue : (p.Holdings.Count == 0 ? p.Value : 0m);
+                return new PortfolioSummary(
+                    p.Id,
+                    p.Name,
+                    value,
+                    p.Holdings.Count,
+                    p.CreatedAtUtc.ToUniversalTime(),
+                    p.Description,
+                    p.Currency,
+                    p.Benchmark);
+            })
             .ToList();
     }
 
