@@ -168,7 +168,14 @@ function buildClient(): AxiosInstance {
       });
 
       if (process.env.NODE_ENV === "development") {
-        console.error(`[API] ✗ ${status} ${err.config?.url}`, apiError);
+        const body = apiError.body as any;
+        const isExpectedMarketHistoryGap =
+          status === 422 &&
+          (body?.errorCode ?? apiError.code) === "insufficient_data" &&
+          String(err.config?.url ?? "").includes("/market/history/");
+        if (!isExpectedMarketHistoryGap) {
+          console.error(`[API] ✗ ${status} ${err.config?.url}`, apiError);
+        }
       }
 
       return Promise.reject(apiError);
