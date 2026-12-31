@@ -93,7 +93,7 @@ public sealed class RiskApplicationService(
 
             var marketData = await marketDataProvider.GetPriceHistoryAsync(request.Tickers!, request.LookbackDays, cancellationToken);
             calculation.SetMarketDataProvenance(marketData.Source, marketData.AsOfReference, marketData.IsSynthetic);
-            if (marketData.PriceSeries.Count == 0) throw new RiskInsufficientDataException("Insufficient price history for calculation.");
+            if (marketData.PriceSeries.Count == 0) throw new RiskInsufficientDataException($"Risk not computed: needs {request.LookbackDays} days of price history (have 0).");
             RejectSyntheticMarketData(marketData);
 
             var holdings = BuildHoldings(request.Tickers!, request.Weights!);
@@ -220,7 +220,7 @@ public sealed class RiskApplicationService(
 
             var marketData = await marketDataProvider.GetPriceHistoryAsync(request.Tickers!, request.LookbackDays, cancellationToken);
             calculation.SetMarketDataProvenance(marketData.Source, marketData.AsOfReference, marketData.IsSynthetic);
-            if (marketData.PriceSeries.Count == 0) throw new RiskInsufficientDataException("Insufficient price history for simulation.");
+            if (marketData.PriceSeries.Count == 0) throw new RiskInsufficientDataException($"Risk not computed: needs {request.LookbackDays} days of price history (have 0).");
             RejectSyntheticMarketData(marketData);
 
             var holdings = BuildHoldings(request.Tickers!, request.Weights!);
