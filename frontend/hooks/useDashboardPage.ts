@@ -118,7 +118,13 @@ export function useDashboardPage() {
               }
             }
           } catch (err) {
-            console.warn(`Failed to fetch risk for ${portfolio.name}:`, err);
+            const code = (err as any)?.body?.errorCode ?? (err as any)?.code;
+            const detail = String((err as any)?.body?.detail ?? (err as any)?.detail ?? "");
+            if ((err as any)?.status === 422 && (code === "insufficient_data" || /insufficient|price history/i.test(detail))) {
+              // expected data gap (insufficient history) - not computed
+            } else {
+              console.warn(`Failed to fetch risk for ${portfolio.name}:`, err);
+            }
           }
         }
 

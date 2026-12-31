@@ -125,17 +125,27 @@ export function useRiskMetrics(
       setMetrics(metricsResult);
       setError(null);
     } catch (err: any) {
+      const errorCode = (err as any)?.body?.errorCode ?? (err as any)?.code;
+      const detail = String((err as any)?.body?.detail ?? (err as any)?.detail ?? (err as any)?.message ?? "");
+      const isInsufficient = (err as any)?.status === 422 && (errorCode === "insufficient_data" || /insufficient|price history/i.test(detail));
+      if (isInsufficient) {
+        // Expected data gap - not an application error.
+        setError(detail || "Risk not computed: insufficient price history.");
+        setMetrics(null);
+        return;
+      }
+
       console.error("❌ Risk metrics error:", err);
-      
+
       // Handle specific error cases
-      if (err?.detail?.includes("No valid weights")) {
+      if (detail.includes("No valid weights")) {
         setError("Invalid portfolio weights. Please check your holdings.");
-      } else if (err?.status === 422) {
-        setError(err?.detail || "Invalid request parameters for risk analysis");
+      } else if ((err as any)?.status === 422) {
+        setError(detail || "Invalid request parameters for risk analysis");
       } else {
         setError((err as ApiError).message ?? "Failed to load risk metrics.");
       }
-      
+
       setMetrics(null);
     } finally {
       setIsLoading(false);
