@@ -50,6 +50,7 @@ export function useDashboardPage() {
           try {
             const { riskApi } = await import("../services/riskApi");
             const totalValue = positions.reduce((sum: number, p: any) => sum + safeNumber(p.marketValue), 0);
+            if (totalValue <= 0) continue; // holdings unpriced - risk not computed (expected)
             const weights = positions.map((p: any) => safeNumber(p.marketValue) / totalValue);
             const tickers = positions.map((p: any) => p.symbol);
 

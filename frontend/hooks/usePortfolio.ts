@@ -9,6 +9,7 @@ import type {
   AddHoldingRequest,
 } from "../types/portfolio";
 import type { ApiError } from "../services/apiClient";
+import { apiClient } from "../services/apiClient";
 import { 
   normalizePortfolio, 
   normalizePortfolioList,
@@ -17,6 +18,19 @@ import {
   safeNumber,
   safeString
 } from "../utils/dataAdapter";
+
+export function overlayLiveValuation<T extends { totalValue: number; totalCost: number; totalGainLoss: number; totalGainLossPct: number }>(p: T, valuation: any): T {
+  const mv = valuation?.valuation?.marketValue;
+  const freshness = String(valuation?.valuation?.freshness ?? "");
+  if (mv != null && Number.isFinite(Number(mv)) && freshness !== "unknown") {
+    const marketValue = Number(mv);
+    const totalCost = Number(p.totalCost) || 0;
+    const totalGainLoss = marketValue - totalCost;
+    const totalGainLossPct = totalCost > 0 ? (totalGainLoss / totalCost) * 100 : 0;
+    return { ...p, totalValue: marketValue, marketValue, totalGainLoss, totalGainLossPct };
+  }
+  return p;
+}
 
 /* ─── usePortfolioList ──────────────────────────────────────────────────── */
 export function usePortfolioList() {
@@ -37,7 +51,13 @@ export function usePortfolioList() {
           data.map(async (summary: PortfolioSummary) => {
             try {
               const full = await portfolioApi.get(summary.id);
-              return normalizePortfolio(full);
+              const normalized = normalizePortfolio(full);
+              // Overlay live valuation (single source of truth for current value).
+              try {
+                const v: any = await apiClient.get(`/portfolios/${summary.id}/valuation`);
+                return overlayLiveValuation(normalized, v);
+              } catch { /* valuation unavailable - keep stored values */ }
+              return normalized;
             } catch (err) {
               console.warn(`Failed to fetch full details for ${summary.id}:`, err);
               // Fallback: use summary data

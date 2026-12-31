@@ -17,7 +17,7 @@ export const riskApi = {
     time_horizon?: number;
     method?: "historical" | "parametric" | "monte_carlo";
     portfolio_value?: number;
-  }): Promise<RiskMetrics> {
+  }): Promise<RiskMetrics | null> {
     // Validate inputs
     if (!Array.isArray(params.tickers) || params.tickers.length === 0) {
       throw new Error("No tickers provided");
@@ -26,7 +26,8 @@ export const riskApi = {
     // Filter and validate weights
     const validWeights = params.weights.filter(w => Number.isFinite(w) && w > 0);
     if (validWeights.length === 0) {
-      throw new Error("No valid weights provided");
+      // Expected when holdings exist but none have a priced market value yet.
+      return Promise.resolve(null);
     }
 
     // Ensure weights sum to 1
@@ -44,7 +45,8 @@ export const riskApi = {
     );
 
     if (validTickers.length === 0) {
-      throw new Error("No valid tickers with positive weights");
+      // Holdings unpriced/unusable for risk - honest not-computed state.
+      return Promise.resolve(null);
     }
 
     const request: RiskRequest = {
