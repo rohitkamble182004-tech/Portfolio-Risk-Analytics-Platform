@@ -20,4 +20,24 @@ describe("riskApi.getMetrics unpriced holdings", () => {
       expect(result).toBeNull();
     });
   });
+
+  it("returns null (honest not-computed) for one priced + one unpriced holding (no throw, no 'add holdings')", async () => {
+    const post = jest.fn();
+    jest.doMock("../../services/apiClient", () => ({
+      __esModule: true,
+      apiClient: { post, get: jest.fn() },
+    }));
+
+    await jest.isolateModulesAsync(async () => {
+      const { riskApi } = await import("../../services/riskApi");
+      const result = await riskApi.getMetrics({
+        portfolioId: "p1",
+        tickers: ["BTC-USD", "AAPL"],
+        weights: [1, 0], // BTC priced, AAPL unpriced
+        portfolio_value: 25000,
+      });
+      expect(result).toBeNull();
+      expect(post).not.toHaveBeenCalled(); // no risk call / no misleading subset
+    });
+  });
 });

@@ -29,6 +29,10 @@ export const riskApi = {
       // Expected when holdings exist but none have a priced market value yet.
       return Promise.resolve(null);
     }
+    // Partial/unpriced portfolio: do not compute misleading subset risk.
+    if (validWeights.length !== params.weights.length) {
+      return Promise.resolve(null);
+    }
 
     // Ensure weights sum to 1
     const weightSum = validWeights.reduce((s, w) => s + w, 0);
