@@ -136,6 +136,9 @@ export const marketApi: MarketApiClient = {
       };
     } catch (err: any) {
       const body = err?.body ?? err?.detail;
+      if (process.env.NODE_ENV !== "production" && err?.status === 422) {
+        console.debug("[marketApi.getHistory] 422 body", body);
+      }
       if (err?.status === 422 && body?.status === "insufficient_data") {
         return {
           status: "insufficient_data",
